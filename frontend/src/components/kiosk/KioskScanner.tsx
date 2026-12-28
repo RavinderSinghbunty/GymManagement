@@ -7,14 +7,10 @@ import { BrandLogo } from '@/components/brand/BrandLogo'
 import { Button } from '@/components/ui/button'
 import { useQrCamera, type CameraFailure } from '@/lib/use-qr-camera'
 
-type ScanResult = {
-  tone: 'success' | 'already' | 'problem'
-  title: string
-  message: string
-  detail?: string
-  /** Set when the same scan can be sent again. */
-  retryCode?: string
-}
+type ScanResult =
+  | { tone: 'success'; memberName: string }
+  | { tone: 'already'; memberName: string; checkInAtUtc: string }
+  | { tone: 'problem'; title: string; message: string; retryCode?: string }
 
 type ScannerView = { kind: 'scanning' } | { kind: 'processing' } | { kind: 'result'; result: ScanResult }
 
@@ -24,27 +20,27 @@ const resultMs = { success: 4_000, already: 4_000, problem: 7_000 }
 
 const cameraMessages: Record<CameraFailure, { title: string; message: string }> = {
   permission: {
-    title: 'Camera permission is needed',
-    message: "Allow the camera for this site in the browser's settings, then restart the camera.",
+    title: 'Camera unavailable',
+    message: 'Camera unavailable. Please check camera permissions.',
   },
   unavailable: {
     title: 'Camera unavailable',
-    message: 'Close any other app that is using the camera, then restart it.',
+    message: 'Camera unavailable. Please check camera permissions.',
   },
   insecure: {
     title: 'Camera unavailable',
     message: 'The camera only works on the secure address of this site, starting with https://.',
   },
   reader: {
-    title: 'The scanner could not start',
+    title: 'Camera unavailable',
     message: 'Check the internet connection, then restart the camera.',
   },
 }
 
 const invalidQr: ScanResult = {
   tone: 'problem',
-  title: 'Invalid QR code',
-  message: 'Invalid QR code. Please show your personal member QR.',
+  title: 'Invalid QR',
+  message: "We couldn't recognise your QR. Please show your personal member QR.",
 }
 
 export function KioskScanner({ kioskName, onSignedOut }: { kioskName: string; onSignedOut: () => void }) {
@@ -73,7 +69,7 @@ export function KioskScanner({ kioskName, onSignedOut }: { kioskName: string; on
       result = describeProblem(cause, code)
     }
     // A scan that was not completed may be tried again straight away.
-    if (result.retryCode) lastCodeRef.current = null
+    if (result.tone === 'problem' && result.retryCode) lastCodeRef.current = null
     setView({ kind: 'result', result })
   }
 
@@ -228,7 +224,7 @@ export function KioskScanner({ kioskName, onSignedOut }: { kioskName: string; on
         </Overlay>
       )}
       {view.kind === 'result' && (
-        <ResultOverlay result={view.result} onDismiss={resume} onRetry={(code) => void submit(code)} />
+        <ResultOverlay result={view.result} onRetry={(code) => void submit(code)} />
       )}
     </div>
   )
@@ -236,44 +232,83 @@ export function KioskScanner({ kioskName, onSignedOut }: { kioskName: string; on
 
 function ResultOverlay({
   result,
-  onDismiss,
   onRetry,
 }: {
   result: ScanResult
-  onDismiss: () => void
   onRetry: (code: string) => void
 }) {
-  const { retryCode } = result
-  const success = result.tone === 'success'
-  const Icon = success ? Check : result.tone === 'already' ? Clock : TriangleAlert
+  if (result.tone === 'success') {
+    const name = result.memberName.toUpperCase()
+    return (
+      <WelcomeOverlay>
+        <SuccessIcon />
+        <p className="max-w-5xl text-4xl leading-tight font-black tracking-tight text-primary text-balance wrap-anywhere sm:text-5xl md:text-7xl">
+          WELCOME, {name}!
+        </p>
+        <p className="max-w-4xl text-3xl font-bold text-foreground text-balance md:text-5xl">You&apos;re Checked In!</p>
+        <p className="max-w-3xl text-xl leading-relaxed text-muted-foreground md:text-3xl">
+          Your fitness journey continues. Make today count!
+        </p>
+        <p className="max-w-3xl text-2xl font-bold tracking-wide text-primary md:text-4xl">HAVE AN AMAZING WORKOUT! 💪</p>
+      </WelcomeOverlay>
+    )
+  }
+
+  if (result.tone === 'already') {
+    const name = result.memberName.toUpperCase()
+    return (
+      <WelcomeOverlay>
+        <div className="flex size-28 animate-in items-center justify-center rounded-full border-4 border-primary/40 bg-primary/10 text-primary duration-500 zoom-in-95 md:size-32">
+          <Clock className="size-16 md:size-20" strokeWidth={2.5} aria-hidden />
+        </div>
+        <p className="max-w-5xl text-4xl leading-tight font-black tracking-tight text-primary text-balance wrap-anywhere sm:text-5xl md:text-6xl">
+          WELCOME BACK, {name}!
+        </p>
+        <p className="max-w-3xl text-3xl font-semibold text-foreground md:text-4xl">You&apos;re already checked in today.</p>
+        <p className="max-w-3xl text-xl leading-relaxed text-muted-foreground md:text-2xl">
+          Have a great workout and make every rep count!
+        </p>
+        <p className="text-lg text-primary/90 md:text-xl">Checked in at {formatTime(result.checkInAtUtc)}</p>
+      </WelcomeOverlay>
+    )
+  }
+
   return (
-    <Overlay className={success ? 'bg-primary text-primary-foreground' : 'bg-background text-foreground'}>
-      <div
-        className={`flex size-28 items-center justify-center rounded-full ${
-          success ? 'bg-primary-foreground text-primary' : result.tone === 'already' ? 'bg-primary text-primary-foreground' : 'bg-destructive text-background'
-        }`}
-      >
-        <Icon className="size-16" strokeWidth={3} aria-hidden />
+    <Overlay className="bg-background/95 text-foreground">
+      <div className="flex size-24 items-center justify-center rounded-full bg-destructive/15 text-destructive">
+        <TriangleAlert className="size-14" strokeWidth={2.5} aria-hidden />
       </div>
-      <p className="max-w-4xl text-4xl font-bold text-balance wrap-anywhere md:text-6xl">{result.title}</p>
-      <p className="max-w-3xl text-2xl font-medium text-balance md:text-3xl">{result.message}</p>
-      {result.detail && <p className="text-xl md:text-2xl">{result.detail}</p>}
-      <div className="flex flex-wrap justify-center gap-3">
-        {retryCode && (
-          <Button type="button" className="h-14 px-8 text-lg" onClick={() => onRetry(retryCode)}>
-            Try again
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          className={`h-14 px-8 text-lg ${success ? 'border-primary-foreground/40 hover:bg-primary-foreground/10 hover:text-primary-foreground' : ''}`}
-          onClick={onDismiss}
-        >
-          Scan next member
+      <p className="max-w-4xl text-3xl font-bold text-balance md:text-5xl">{result.title}</p>
+      <p className="max-w-3xl text-xl text-muted-foreground md:text-2xl">{result.message}</p>
+      {result.retryCode && (
+        <Button type="button" className="mt-2 h-14 px-8 text-lg" onClick={() => onRetry(result.retryCode!)}>
+          Try again
         </Button>
+      )}
+    </Overlay>
+  )
+}
+
+function WelcomeOverlay({ children }: { children: ReactNode }) {
+  return (
+    <Overlay className="bg-gradient-to-b from-background via-background to-sidebar text-foreground">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(245,196,0,0.16),transparent_55%)]" aria-hidden />
+      <div className="relative flex max-w-5xl animate-in flex-col items-center gap-4 duration-500 fade-in slide-in-from-bottom-4 md:gap-6">
+        {children}
       </div>
     </Overlay>
+  )
+}
+
+function SuccessIcon() {
+  return (
+    <div className="relative flex size-32 items-center justify-center md:size-40" aria-hidden>
+      <span className="absolute inset-0 animate-ping rounded-full bg-primary/20" />
+      <span className="absolute inset-3 rounded-full bg-primary/10" />
+      <div className="relative flex size-full items-center justify-center rounded-full border-4 border-primary bg-primary text-primary-foreground shadow-[0_0_48px_rgba(245,196,0,0.35)]">
+        <Check className="size-20 animate-in duration-700 zoom-in-50 md:size-24" strokeWidth={3} />
+      </div>
+    </div>
   )
 }
 
@@ -383,27 +418,17 @@ async function toggleFullScreen() {
 
 function describeCheckIn(checkIn: KioskCheckIn): ScanResult {
   if (checkIn.alreadyCheckedIn) {
-    return {
-      tone: 'already',
-      title: checkIn.memberName,
-      message: 'Already checked in today.',
-      detail: `Checked in at ${formatTime(checkIn.checkInAtUtc)}`,
-    }
+    return { tone: 'already', memberName: checkIn.memberName, checkInAtUtc: checkIn.checkInAtUtc }
   }
-  return {
-    tone: 'success',
-    title: `Welcome, ${checkIn.memberName}!`,
-    message: 'Attendance recorded successfully.',
-    detail: formatTime(checkIn.checkInAtUtc),
-  }
+  return { tone: 'success', memberName: checkIn.memberName }
 }
 
 function describeProblem(cause: unknown, retryCode: string): ScanResult {
   if (!(cause instanceof ApiError)) {
     return {
       tone: 'problem',
-      title: 'Unable to connect',
-      message: 'Your attendance was not confirmed. Please try again.',
+      title: 'Connection issue',
+      message: 'Connection issue. Please try again shortly.',
       retryCode,
     }
   }
@@ -412,19 +437,22 @@ function describeProblem(cause: unknown, retryCode: string): ScanResult {
     if (code === 'RevokedQr') {
       return {
         tone: 'problem',
-        title: 'This QR code was replaced',
-        message: 'Please open your member portal and show your current QR.',
+        title: 'QR not active',
+        message: 'This QR is no longer active. Please generate a new QR from your member profile.',
       }
     }
     if (code === 'MemberUnavailable') {
-      return { tone: 'problem', title: 'Attendance not recorded', message: 'Please speak to the gym team at the desk.' }
+      return { tone: 'problem', title: 'Unable to check in', message: 'Please speak to the gym team at the desk.' }
     }
     return invalidQr
   }
   return {
     tone: 'problem',
-    title: 'Attendance not recorded',
-    message: cause.status === 429 ? 'The kiosk is busy. Please wait a moment and try again.' : 'Something went wrong. Please try again.',
+    title: 'Unable to check in',
+    message:
+      cause.status === 429
+        ? 'The kiosk is busy. Please wait a moment and try again.'
+        : 'Connection issue. Please try again shortly.',
     retryCode,
   }
 }

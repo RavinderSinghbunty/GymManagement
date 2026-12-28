@@ -125,12 +125,13 @@ test('explains the camera and prefers the rear one when it is started', async ()
 test('records a scan once and returns to scanning by itself', async () => {
   await openKiosk()
   await show(memberCode)
-  expect(screen.getByText('Welcome, Asha Verma!')).toBeTruthy()
-  expect(screen.getByText('Attendance recorded successfully.')).toBeTruthy()
+  expect(screen.getByText(/WELCOME, ASHA VERMA!/)).toBeTruthy()
+  expect(screen.getByText("You're Checked In!")).toBeTruthy()
+  expect(screen.getByText(/HAVE AN AMAZING WORKOUT!/)).toBeTruthy()
 
   // The phone is still in front of the camera when scanning continues.
   await pass(10_000)
-  expect(screen.queryByText('Welcome, Asha Verma!')).toBeNull()
+  expect(screen.queryByText(/WELCOME, ASHA VERMA!/)).toBeNull()
   expect(screen.getByText(/Last check-in: Asha Verma/)).toBeTruthy()
   expect(checkIns).toEqual([memberCode])
 
@@ -151,29 +152,30 @@ test('sends nothing else while a check-in is being processed', async () => {
 
   finish(await recorded())
   await pass()
-  expect(screen.getByText('Welcome, Asha Verma!')).toBeTruthy()
+  expect(screen.getByText(/WELCOME, ASHA VERMA!/)).toBeTruthy()
 })
 
 test('shows the existing check-in for a member who already checked in', async () => {
   replies['/check-in'] = json({ alreadyCheckedIn: true, memberName: 'Asha Verma', checkInAtUtc: '2026-12-28T01:12:00Z' })
   await openKiosk()
   await show(memberCode)
-  expect(screen.getByText('Asha Verma')).toBeTruthy()
-  expect(screen.getByText('Already checked in today.')).toBeTruthy()
+  expect(screen.getByText(/WELCOME BACK, ASHA VERMA!/)).toBeTruthy()
+  expect(screen.getByText("You're already checked in today.")).toBeTruthy()
+  expect(screen.getByText(/make every rep count/)).toBeTruthy()
   expect(screen.getByText(/Checked in at 6:42/)).toBeTruthy()
-  expect(screen.queryByText('Attendance recorded successfully.')).toBeNull()
+  expect(screen.queryByText("You're Checked In!")).toBeNull()
 })
 
 test('rejects a QR code that is not a member QR without sending it', async () => {
   await openKiosk()
   await show('https://example.com')
-  expect(screen.getByText('Invalid QR code. Please show your personal member QR.')).toBeTruthy()
+  expect(screen.getByText("We couldn't recognise your QR. Please show your personal member QR.")).toBeTruthy()
   expect(checkIns).toEqual([])
 })
 
 test.each([
-  ['InvalidQr', 'Invalid QR code. Please show your personal member QR.'],
-  ['RevokedQr', 'This QR code was replaced'],
+  ['InvalidQr', "We couldn't recognise your QR. Please show your personal member QR."],
+  ['RevokedQr', 'This QR is no longer active. Please generate a new QR from your member profile.'],
   ['MemberUnavailable', 'Please speak to the gym team at the desk.'],
 ])('explains a scan refused as %s', async (code, message) => {
   replies['/check-in'] = json({ title: 'Internal title', code }, 422)
@@ -185,9 +187,9 @@ test.each([
 })
 
 test.each<[string, Reply, string]>([
-  ['the network fails', unreachable, 'Your attendance was not confirmed. Please try again.'],
-  ['the server fails', json({ title: 'SqlException' }, 500), 'Something went wrong. Please try again.'],
-  ['the response is not a confirmation', json({}), 'Your attendance was not confirmed. Please try again.'],
+  ['the network fails', unreachable, 'Connection issue. Please try again shortly.'],
+  ['the server fails', json({ title: 'SqlException' }, 500), 'Connection issue. Please try again shortly.'],
+  ['the response is not a confirmation', json({}), 'Connection issue. Please try again shortly.'],
 ])('never shows success when %s, and can retry', async (_name, reply, message) => {
   replies['/check-in'] = reply
   await openKiosk()
@@ -199,7 +201,7 @@ test.each<[string, Reply, string]>([
   reader.code = null
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await pass()
-  expect(screen.getByText('Welcome, Asha Verma!')).toBeTruthy()
+  expect(screen.getByText(/WELCOME, ASHA VERMA!/)).toBeTruthy()
   expect(checkIns).toEqual([memberCode, memberCode])
 })
 
@@ -212,18 +214,18 @@ test('gives up on a server that does not answer', async () => {
   await show(memberCode)
   controller.abort(new DOMException('', 'TimeoutError'))
   await pass()
-  expect(screen.getByText('Unable to connect')).toBeTruthy()
+  expect(screen.getByText('Connection issue. Please try again shortly.')).toBeTruthy()
   expect(screen.getByText('No connection')).toBeTruthy()
 })
 
 test.each([
-  ['NotAllowedError', 'Camera permission is needed'],
-  ['NotFoundError', 'Camera unavailable'],
-  ['NotReadableError', 'Camera unavailable'],
-])('explains %s and restarts the camera on request', async (name, title) => {
+  ['NotAllowedError', 'Camera unavailable. Please check camera permissions.'],
+  ['NotFoundError', 'Camera unavailable. Please check camera permissions.'],
+  ['NotReadableError', 'Camera unavailable. Please check camera permissions.'],
+])('explains %s and restarts the camera on request', async (name, message) => {
   getUserMedia.mockImplementation(cameraError(name))
   await openKiosk()
-  expect(screen.getByText(title)).toBeTruthy()
+  expect(screen.getByText(message)).toBeTruthy()
   expect(screen.getByText('Camera off')).toBeTruthy()
 
   getUserMedia.mockImplementation(openStream)
@@ -241,7 +243,7 @@ test('explains that the camera needs a secure address', async () => {
 test('releases the camera when the scanner cannot be loaded', async () => {
   reader.load.mockRejectedValue(new TypeError('Failed to fetch'))
   await openKiosk()
-  expect(screen.getByText('The scanner could not start')).toBeTruthy()
+  expect(screen.getByText('Camera unavailable')).toBeTruthy()
   expect(tracks[0].stop).toHaveBeenCalled()
 })
 
