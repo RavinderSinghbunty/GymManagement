@@ -1,4 +1,3 @@
-using GymManagement.API.Filters;
 using GymManagement.Application.Attendance;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,15 +14,6 @@ public sealed class MemberAttendanceController : ControllerBase
     public MemberAttendanceController(IAttendanceService attendanceService)
     {
         _attendanceService = attendanceService;
-    }
-
-    [HttpPost("check-in")]
-    [ValidateMemberAntiforgery]
-    [ProducesResponseType<AttendanceRecordResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> CheckIn(CancellationToken cancellationToken)
-    {
-        Response.Headers.CacheControl = "no-store";
-        return Ok(await _attendanceService.CheckInAsync(cancellationToken));
     }
 
     [HttpGet("today")]

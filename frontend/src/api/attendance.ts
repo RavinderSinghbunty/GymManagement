@@ -62,10 +62,6 @@ export function getDeviceSession() {
   return apiGet<MemberDeviceSession>('/api/v1/member-device/me')
 }
 
-export function checkIn() {
-  return apiPost<AttendanceRecord>('/api/v1/member-attendance/check-in')
-}
-
 export function getTodayAttendance() {
   return apiGet<{ checkedIn: boolean; record?: AttendanceRecord | null }>('/api/v1/member-attendance/today')
 }

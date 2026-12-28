@@ -71,7 +71,9 @@ export function AttendanceQrPage() {
       <Card className="print:border-0 print:shadow-none">
         <CardHeader>
           <CardTitle>{settings?.gymName ?? 'Gym attendance'}</CardTitle>
-          <CardDescription>Scan this permanent QR code with the phone camera to open attendance.</CardDescription>
+          <CardDescription>
+            Scan this QR code to open the member sign-in page for phone activation. Attendance is recorded through the gym kiosk scanning each member's personal QR code.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-3">
           <canvas ref={canvasRef} className="h-auto w-full max-w-[280px] rounded-lg bg-white p-2" />

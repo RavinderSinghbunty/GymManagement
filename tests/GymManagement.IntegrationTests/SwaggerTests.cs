@@ -54,7 +54,7 @@ public class SwaggerTests : IClassFixture<GymManagementApiFactory>
 
         Assert.Equal(["AdminCookie", "Bearer"], SchemesFor("get /api/v1/members"));
         Assert.Equal(["MemberDeviceCookie", "Bearer"], SchemesFor("get /api/v1/member-portal/dashboard"));
-        Assert.Equal(["MemberDeviceCookie+CsrfToken", "Bearer+CsrfToken"], SchemesFor("post /api/v1/member-attendance/check-in"));
+        Assert.DoesNotContain(operations, x => x.Name == "post /api/v1/member-attendance/check-in");
         Assert.Equal(["KioskCookie+CsrfToken", "Bearer+CsrfToken"], SchemesFor("post /api/v1/kiosk/check-in"));
         Assert.Equal(["AdminCookie+CsrfToken", "Bearer+CsrfToken"], SchemesFor("post /api/v1/admin/kiosks"));
         Assert.Empty(SchemesFor("post /api/v1/auth/login"));

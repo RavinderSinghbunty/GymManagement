@@ -155,10 +155,10 @@ public sealed class MemberDeviceService : IMemberDeviceService
             MembershipStatus = membershipStatus,
             CheckedInToday = todayRecord is not null,
             TodayCheckInAtUtc = todayRecord?.CheckInAtUtc,
-            CanCheckIn = eligibility.IsAllowed && todayRecord is null,
+            CanCheckIn = false,
             CheckInBlockedReason = todayRecord is not null
                 ? "Attendance is already recorded for today."
-                : eligibility.Reason
+                : "Show your QR code at the gym entrance to check in."
         };
     }
 

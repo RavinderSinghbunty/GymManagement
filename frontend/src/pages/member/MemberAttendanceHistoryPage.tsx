@@ -83,7 +83,7 @@ export function MemberAttendanceHistoryPage() {
             </>
           )}
           <Button asChild>
-            <Link to="/member/attendance">Open check-in</Link>
+            <Link to="/member/qr">Show my QR</Link>
           </Button>
         </CardContent>
       </Card>

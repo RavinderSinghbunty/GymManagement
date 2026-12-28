@@ -60,7 +60,7 @@ export function MemberDashboardPage() {
         </CardContent>
       </Card>
       <Button asChild size="lg" className="w-full">
-        <Link to="/member/qr">Show my entry QR</Link>
+        <Link to="/member/qr">Show my QR</Link>
       </Button>
       <section aria-labelledby="fitness-journey-heading" className="space-y-3">
         <h2 id="fitness-journey-heading" className="text-lg font-semibold">Gym visits</h2>
@@ -192,9 +192,6 @@ export function MemberDashboardPage() {
         </Button>
         <Button asChild size="lg" className="w-full">
           <Link to="/member/progress">My Fitness Journey</Link>
-        </Button>
-        <Button asChild size="lg" className="w-full">
-          <Link to="/member/attendance">Check in</Link>
         </Button>
         <Button asChild variant="outline" className="w-full">
           <Link to="/member/attendance/history">Attendance calendar</Link>

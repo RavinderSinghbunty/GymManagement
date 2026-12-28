@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { clearCsrfToken } from '@/api/client'
+import { MemberAttendanceHistoryPage } from '@/pages/member/MemberAttendanceHistoryPage'
+import { MemberDashboardPage } from '@/pages/member/MemberDashboardPage'
 import { MemberQrPage } from '@/pages/member/MemberQrPage'
 
 const draw = vi.hoisted(() => vi.fn())
@@ -101,6 +103,24 @@ test('can retry after the QR code could not be loaded', async () => {
   replies['GET /qr'] = json(ready('AF1-FIRST'))
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(await screen.findByRole('img', { name: 'Your member QR code' })).toBeTruthy()
+})
+
+test.each([
+  ['dashboard', MemberDashboardPage],
+  ['attendance history', MemberAttendanceHistoryPage],
+])('the %s links to the QR code and not to the check-in page', async (_name, Page) => {
+  replies['GET /dashboard'] = json({ fullName: 'Asha Verma', accountStatus: 'Active', membershipStatus: 'Active', outstandingAmount: 0, totalReceived: 0 })
+  replies['GET /engagement'] = json({ monthlyGoal: {}, recentAchievements: [] })
+  replies['GET /attendance?page=1&pageSize=10'] = json({ history: { items: [], totalCount: 0, pageSize: 10 } })
+  replies['GET /attendance/calendar'] = json({}, 500)
+  const { container } = render(
+    <MemoryRouter>
+      <Page />
+    </MemoryRouter>,
+  )
+  const links = await screen.findAllByRole('link', { name: 'Show my QR' })
+  expect(links.map((link) => link.getAttribute('href'))).toEqual(['/member/qr'])
+  expect(container.querySelector('a[href="/member/attendance"]')).toBeNull()
 })
 
 test('sends a signed-out member to the member sign-in', async () => {

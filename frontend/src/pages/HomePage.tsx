@@ -14,7 +14,7 @@ export function HomePage() {
             <p className="text-xs font-medium tracking-[0.22em] text-primary uppercase">Premium fitness club</p>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight">ARYA FITNESS</h1>
             <p className="mt-2 max-w-2xl text-muted-foreground">
-              Member check-in and club operations for ARYA FITNESS.
+              Member portal and club operations for ARYA FITNESS.
             </p>
           </div>
         </div>
@@ -22,7 +22,7 @@ export function HomePage() {
           <Card>
             <CardHeader>
               <CardTitle>Member portal</CardTitle>
-              <CardDescription>Activate this phone, check in, and view your membership.</CardDescription>
+              <CardDescription>Activate this phone and view your membership.</CardDescription>
             </CardHeader>
             <CardContent>
               <Button asChild>

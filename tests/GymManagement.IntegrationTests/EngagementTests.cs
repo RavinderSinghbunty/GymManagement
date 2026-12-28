@@ -47,7 +47,10 @@ public class EngagementTests : IClassFixture<GymManagementApiFactory>
             MemberId = setup.MemberId,
             CheckInAtUtc = eveningUtc
         })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await device.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _admin.PostAsJsonAsync("/api/v1/attendance/manual", new ManualAttendanceRequest
+        {
+            MemberId = setup.MemberId
+        })).StatusCode);
 
         var calendar = await device.GetFromJsonAsync<MemberCalendarResponse>("/api/v1/member-portal/attendance/calendar", JsonOptions);
         Assert.Equal(today.Year, calendar?.Year);
@@ -73,8 +76,8 @@ public class EngagementTests : IClassFixture<GymManagementApiFactory>
         var next = today.AddMonths(1);
         Assert.Equal(HttpStatusCode.BadRequest, (await device.GetAsync($"/api/v1/member-portal/attendance/calendar?year={next.Year}&month={next.Month}")).StatusCode);
 
-        var duplicate = await device.PostAsync("/api/v1/member-attendance/check-in", null);
-        Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
+        var duplicate = await _admin.PostAsJsonAsync("/api/v1/attendance/manual", new ManualAttendanceRequest { MemberId = setup.MemberId });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         var afterDuplicate = await device.GetFromJsonAsync<MemberCalendarResponse>("/api/v1/member-portal/attendance/calendar", JsonOptions);
         Assert.Equal(calendar.AttendanceCount, afterDuplicate?.AttendanceCount);
     }
@@ -91,7 +94,7 @@ public class EngagementTests : IClassFixture<GymManagementApiFactory>
         var empty = await firstDevice.GetFromJsonAsync<MemberCalendarResponse>("/api/v1/member-portal/attendance/calendar", JsonOptions);
         Assert.Equal(0, empty?.AttendanceCount);
 
-        Assert.Equal(HttpStatusCode.OK, (await secondDevice.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _admin.PostAsJsonAsync("/api/v1/attendance/manual", new ManualAttendanceRequest { MemberId = second.MemberId })).StatusCode);
         var manipulated = await firstDevice.GetFromJsonAsync<MemberEngagementSummaryResponse>(
             $"/api/v1/member-portal/engagement?memberId={second.MemberId}",
             JsonOptions);
@@ -127,7 +130,7 @@ public class EngagementTests : IClassFixture<GymManagementApiFactory>
             })).StatusCode);
         }
 
-        Assert.Equal(HttpStatusCode.OK, (await device.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _admin.PostAsJsonAsync("/api/v1/attendance/manual", new ManualAttendanceRequest { MemberId = setup.MemberId })).StatusCode);
         var summary = await device.GetFromJsonAsync<MemberEngagementSummaryResponse>("/api/v1/member-portal/engagement", JsonOptions);
         Assert.Equal(3, summary?.CurrentStreak);
         Assert.True(summary?.LongestStreak >= 3);
@@ -186,7 +189,7 @@ public class EngagementTests : IClassFixture<GymManagementApiFactory>
         await AdminAuthTests.LoginAsync(_admin);
         var setup = await CreateEligibleMemberAsync();
         var device = (await ActivateAsync(setup)).Client;
-        Assert.Equal(HttpStatusCode.OK, (await device.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _admin.PostAsJsonAsync("/api/v1/attendance/manual", new ManualAttendanceRequest { MemberId = setup.MemberId })).StatusCode);
 
         using (var scope = _factory.Services.CreateScope())
         {

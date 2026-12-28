@@ -261,13 +261,13 @@ public class MemberPortalTests : IClassFixture<GymManagementApiFactory>
     }
 
     [Fact]
-    public async Task Attendance_history_monthly_count_and_qr_check_in_remain_available()
+    public async Task Attendance_history_monthly_count_and_member_qr_remain_available()
     {
         await AdminAuthTests.LoginAsync(_admin);
         var setup = await CreateEligibleMemberAsync(GymTimeZone.Today().AddDays(-2));
         var device = (await ActivateAsync(setup)).Client;
-        var checkIn = await device.PostAsync("/api/v1/member-attendance/check-in", null);
-        Assert.Equal(HttpStatusCode.OK, checkIn.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _admin.PostAsJsonAsync("/api/v1/attendance/manual", new ManualAttendanceRequest { MemberId = setup.MemberId })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await device.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
 
         var previousDayUtc = GymTimeZone.LocalDateEndExclusiveUtc(GymTimeZone.Today().AddDays(-1)).AddMinutes(-1);
         var manual = await _admin.PostAsJsonAsync("/api/v1/attendance/manual", new ManualAttendanceRequest

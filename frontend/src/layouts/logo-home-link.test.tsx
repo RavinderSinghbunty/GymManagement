@@ -46,6 +46,22 @@ test('the logo in the mobile menu opens the admin home and closes the menu', () 
   expect(screen.queryByRole('button', { name: 'Close menu' })).toBeNull()
 })
 
+test('member content keeps its space below the bottom navigation', () => {
+  render(
+    <MemoryRouter initialEntries={['/member/dashboard']}>
+      <Routes>
+        <Route path="/member" element={<MemberLayout />}>
+          <Route path="dashboard" element={<p>Member home</p>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  )
+  // py-5 would override the larger bottom space that clears the fixed navigation.
+  const main = screen.getByRole('main')
+  expect(main.className).toContain('safe-bottom')
+  expect(main.className).not.toMatch(/(^|\s)py-/)
+})
+
 test.each(['membership', 'workout', 'progress', 'profile', 'qr', 'attendance', 'attendance/history', 'payments/1/receipt'])(
   'the member logo opens the member home from %s, and the header has no check-in button',
   (section) => {

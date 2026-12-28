@@ -1,69 +1,43 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
 import { ApiError } from '@/api/client'
-import {
-  activateDevice,
-  checkIn,
-  getDeviceSession,
-  getTodayAttendance,
-  type AttendanceRecord,
-  type MemberDeviceSession,
-} from '@/api/attendance'
+import { activateDevice, getDeviceSession, type MemberDeviceSession } from '@/api/attendance'
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/feedback'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-type AttendanceView =
-  | 'checking'
-  | 'activation'
-  | 'processing'
-  | 'success'
-  | 'already'
-  | 'expired'
-  | 'inactive'
-  | 'ineligible'
-  | 'error'
-
-const networkMessage = 'Unable to complete check-in. Please check your internet connection and try again.'
-
-let visitCheckInAtUtc: string | null = null
-let sharedCheckIn: Promise<AttendanceRecord> | null = null
-
-function checkInOnce() {
-  if (!sharedCheckIn) {
-    sharedCheckIn = checkIn().finally(() => {
-      sharedCheckIn = null
-    })
-  }
-  return sharedCheckIn
-}
+type AttendanceView = 'checking' | 'activation' | 'ready' | 'inactive' | 'error'
 
 export function MemberAttendancePage() {
+  const navigate = useNavigate()
   const [view, setView] = useState<AttendanceView>('checking')
-  const [record, setRecord] = useState<AttendanceRecord | null>(null)
   const [session, setSession] = useState<MemberDeviceSession | null>(null)
   const [mobileNumber, setMobileNumber] = useState('')
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [ineligibleMessage, setIneligibleMessage] = useState('Please contact the gym administrator for assistance.')
   const [submitting, setSubmitting] = useState(false)
   const started = useRef(false)
 
   useEffect(() => {
     if (started.current) return
     started.current = true
-    void beginAttendance()
+    void begin()
   }, [])
 
-  async function beginAttendance() {
+  async function begin() {
     setView('checking')
     setError(null)
     try {
       const current = await getDeviceSession()
       setSession(current)
-      await continueAfterSession(current)
+      if (current.accountStatus !== 'Active') {
+        setView('inactive')
+        return
+      }
+      setView('ready')
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         setSession(null)
@@ -71,90 +45,8 @@ export function MemberAttendancePage() {
         return
       }
       setView('error')
-      setError(networkMessage)
+      setError('Unable to check this phone. Please check your internet connection and try again.')
     }
-  }
-
-  async function continueAfterSession(current: MemberDeviceSession) {
-    if (current.accountStatus !== 'Active') {
-      setView('inactive')
-      return
-    }
-
-    const today = await getTodayAttendance()
-    if (today.checkedIn && today.record) {
-      showExistingOrFresh(today.record)
-      return
-    }
-
-    if (!current.canCheckIn) {
-      showIneligible(current.checkInBlockedReason)
-      return
-    }
-
-    await completeCheckIn()
-  }
-
-  async function completeCheckIn() {
-    setView('processing')
-    setError(null)
-    try {
-      const recorded = await checkInOnce()
-      if (!isConfirmedAttendance(recorded)) {
-        setView('error')
-        setError(networkMessage)
-        return
-      }
-      visitCheckInAtUtc = recorded.checkInAtUtc
-      setRecord(recorded)
-      setView('success')
-    } catch (cause) {
-      await handleCheckInFailure(cause)
-    }
-  }
-
-  async function handleCheckInFailure(cause: unknown) {
-    if (cause instanceof ApiError && cause.status === 401) {
-      setSession(null)
-      setView('activation')
-      return
-    }
-
-    if (cause instanceof ApiError && cause.status === 409) {
-      try {
-        const today = await getTodayAttendance()
-        if (today.checkedIn && today.record) {
-          showExistingOrFresh(today.record)
-          return
-        }
-      } catch {
-        // Fall through to the eligibility or retry state.
-      }
-      showIneligible(cause.message)
-      return
-    }
-
-    setView('error')
-    setError(networkMessage)
-  }
-
-  function showExistingOrFresh(existing: AttendanceRecord) {
-    setRecord(existing)
-    setView(visitCheckInAtUtc === existing.checkInAtUtc ? 'success' : 'already')
-  }
-
-  function showIneligible(reason?: string | null) {
-    const text = reason ?? ''
-    if (/inactive/i.test(text)) {
-      setView('inactive')
-      return
-    }
-    if (/expired/i.test(text)) {
-      setView('expired')
-      return
-    }
-    setIneligibleMessage(text || 'Please contact the gym administrator for assistance.')
-    setView('ineligible')
   }
 
   async function onActivate(event: FormEvent) {
@@ -181,12 +73,7 @@ export function MemberAttendancePage() {
       })
       setSession(current)
       setPin('')
-      try {
-        await continueAfterSession(current)
-      } catch {
-        setView('error')
-        setError(networkMessage)
-      }
+      navigate('/member/dashboard', { replace: true })
     } catch (cause) {
       if (cause instanceof ApiError && /inactive/i.test(cause.message)) {
         setView('inactive')
@@ -198,20 +85,11 @@ export function MemberAttendancePage() {
     }
   }
 
-  async function onRetry() {
-    if (session) {
-      await continueAfterSession(session)
-      return
-    }
-    await beginAttendance()
-  }
-
   return (
     <div className="mx-auto flex min-h-[70svh] w-full max-w-md flex-col items-center justify-center px-1 py-6 text-center">
       <BrandLogo className="mb-6 h-14 w-auto rounded-md" />
 
       {view === 'checking' && <StatusBlock title="Checking this phone..." detail="Please wait a moment." />}
-      {view === 'processing' && <StatusBlock title="Checking you in..." detail="Please wait a moment." />}
 
       {view === 'activation' && (
         <div className="w-full text-left">
@@ -262,41 +140,40 @@ export function MemberAttendancePage() {
         </div>
       )}
 
-      {view === 'success' && record && (
-        <ResultBlock
-          icon
-          title="You're checked in!"
-          lines={['Welcome to ARYA FITNESS.', 'Your attendance has been recorded for today.']}
-          record={record}
-        />
-      )}
-
-      {view === 'already' && record && (
-        <ResultBlock
-          icon
-          title="You're already checked in!"
-          lines={['Your attendance for today has been recorded.']}
-          record={record}
-        />
-      )}
-
-      {view === 'expired' && (
-        <StatusBlock
-          title="Membership expired"
-          detail="Please contact the gym administrator to renew your membership."
-        />
+      {view === 'ready' && session && (
+        <Card className="w-full text-left">
+          <CardHeader>
+            <CardTitle>{session.fullName}</CardTitle>
+            <CardDescription>{session.memberCode}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Attendance is recorded at the gym entrance when the registered tablet scans your personal QR code. This page
+              does not record attendance.
+            </p>
+            <div className="grid gap-3">
+              <Button asChild size="lg" className="w-full">
+                <Link to="/member/qr">Show my QR</Link>
+              </Button>
+              <Button asChild variant="outline" className="w-full">
+                <Link to="/member/dashboard">Go to Home</Link>
+              </Button>
+              <Button asChild variant="outline" className="w-full">
+                <Link to="/member/attendance/history">Attendance history</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {view === 'inactive' && (
         <StatusBlock title="Account inactive" detail="Please contact the gym administrator for assistance." />
       )}
 
-      {view === 'ineligible' && <StatusBlock title="Check-in unavailable" detail={ineligibleMessage} />}
-
       {view === 'error' && (
         <div className="w-full space-y-4">
-          <StatusBlock title="Unable to complete check-in" detail={error ?? networkMessage} />
-          <Button type="button" className="w-full" size="lg" onClick={() => void onRetry()}>
+          <StatusBlock title="Something went wrong" detail={error ?? 'Please try again.'} />
+          <Button type="button" className="w-full" size="lg" onClick={() => void begin()}>
             Retry
           </Button>
         </div>
@@ -308,66 +185,11 @@ export function MemberAttendancePage() {
 function StatusBlock({ title, detail }: { title: string; detail: string }) {
   return (
     <div className="space-y-3" role="status" aria-live="polite">
-      {(title === 'Checking this phone...' || title === 'Checking you in...') && (
+      {title === 'Checking this phone...' && (
         <div className="mx-auto size-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       )}
       <h2 className="text-2xl font-semibold">{title}</h2>
       <p className="text-sm text-muted-foreground">{detail}</p>
     </div>
   )
-}
-
-function ResultBlock({
-  icon,
-  title,
-  lines,
-  record,
-}: {
-  icon?: boolean
-  title: string
-  lines: string[]
-  record: AttendanceRecord
-}) {
-  return (
-    <div className="space-y-4" role="status" aria-live="polite">
-      {icon && (
-        <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground">
-          <Check className="size-8" strokeWidth={3} />
-        </div>
-      )}
-      <h2 className="text-3xl font-semibold tracking-tight">{title}</h2>
-      <div className="space-y-1 text-sm text-muted-foreground">
-        {lines.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-      </div>
-      <div className="rounded-2xl border border-border bg-card px-4 py-4">
-        <p className="text-base font-medium">{formatGymDate(record.attendanceDate)}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{formatGymTime(record.checkInAtUtc)}</p>
-      </div>
-    </div>
-  )
-}
-
-function isConfirmedAttendance(record: AttendanceRecord | null | undefined): record is AttendanceRecord {
-  return Boolean(record?.id && record.attendanceDate && record.checkInAtUtc)
-}
-
-function formatGymDate(value: string) {
-  return new Date(`${value}T12:00:00+05:30`).toLocaleDateString('en-IN', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  })
-}
-
-function formatGymTime(value: string) {
-  const utc = /Z$|[+-]\d{2}:\d{2}$/.test(value) ? value : `${value}Z`
-  return new Date(utc).toLocaleTimeString('en-IN', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
-  })
 }

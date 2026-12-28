@@ -36,18 +36,6 @@ public sealed class AttendanceService : IAttendanceService
         _engagementService = engagementService;
     }
 
-    public async Task<AttendanceRecordResponse> CheckInAsync(CancellationToken cancellationToken)
-    {
-        var device = await LoadActiveDeviceAsync(cancellationToken);
-        var (record, _) = await RecordAsync(
-            device.MemberId,
-            AttendanceMethod.Qr,
-            DateTime.UtcNow,
-            cancellationToken,
-            deviceId: device.Id);
-        return record;
-    }
-
     public async Task<KioskCheckInResponse> CheckInAtKioskAsync(KioskCheckInRequest request, CancellationToken cancellationToken)
     {
         if (!MemberQrCode.TryParse(request.QrCode, out var code))
@@ -276,7 +264,6 @@ public sealed class AttendanceService : IAttendanceService
         AttendanceMethod method,
         DateTime checkInAtUtc,
         CancellationToken cancellationToken,
-        Guid? deviceId = null,
         Guid? kioskId = null,
         Guid? qrCredentialId = null)
     {
@@ -288,18 +275,6 @@ public sealed class AttendanceService : IAttendanceService
             var current = await _dbContext.Members
                 .Include(x => x.Subscriptions)
                 .FirstAsync(x => x.Id == memberId, cancellationToken);
-
-            if (deviceId.HasValue)
-            {
-                var device = await _dbContext.MemberDevices
-                    .FirstOrDefaultAsync(x => x.Id == deviceId.Value, cancellationToken);
-                if (device is null || device.RevokedAtUtc is not null || device.MemberId != current.Id)
-                {
-                    throw new UnauthorizedAppException("Device activation is required.");
-                }
-
-                device.LastSeenAtUtc = DateTime.UtcNow;
-            }
 
             if (method == AttendanceMethod.Kiosk)
             {
@@ -336,7 +311,6 @@ public sealed class AttendanceService : IAttendanceService
             {
                 Id = Guid.NewGuid(),
                 MemberId = current.Id,
-                MemberDeviceId = deviceId,
                 KioskId = kioskId,
                 CheckInAtUtc = checkInAtUtc,
                 AttendanceDate = attendanceDate,

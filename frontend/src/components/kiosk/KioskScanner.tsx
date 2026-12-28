@@ -195,7 +195,7 @@ export function KioskScanner({ kioskName, onSignedOut }: { kioskName: string; on
               Last check-in: {lastCheckIn.memberName} at {formatTime(lastCheckIn.checkInAtUtc)}
             </span>
           ) : (
-            <span className="text-muted-foreground">Open your member portal and choose “Show my entry QR”.</span>
+            <span className="text-muted-foreground">Open your member portal and choose “Show my QR”.</span>
           )}
         </p>
         {cameraRunning && (

@@ -30,7 +30,7 @@ export function MemberLayout() {
           </div>
         </div>
       </header>
-      <main className={`mx-auto max-w-3xl px-4 py-5 ${checkInScreen ? 'pb-8' : 'safe-bottom'}`}>
+      <main className={`mx-auto max-w-3xl px-4 pt-5 ${checkInScreen ? 'pb-8' : 'safe-bottom'}`}>
         <Outlet />
       </main>
       {!checkInScreen && (

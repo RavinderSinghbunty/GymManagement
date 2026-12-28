@@ -49,36 +49,29 @@ public class AttendanceTests : IClassFixture<GymManagementApiFactory>
         Assert.DoesNotContain("token", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(setup.Pin, json);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
     }
 
     [Fact]
-    public async Task Check_in_requires_csrf_and_rejects_inactive_or_expired_members()
+    public async Task Device_activation_does_not_create_attendance_and_member_check_in_is_not_available()
     {
         await AdminAuthTests.LoginAsync(_admin);
         var setup = await CreateEligibleMemberAsync();
-        var unauthenticatedCsrfClient = _factory.CreateClient(new() { HandleCookies = true });
-        var activate = await unauthenticatedCsrfClient.PostAsJsonAsync("/api/v1/member-device/activate", new ActivateDeviceRequest
-        {
-            MobileNumber = setup.MobileNumber,
-            Pin = setup.Pin,
-            DeviceName = "CSRF phone"
-        });
-        Assert.Equal(HttpStatusCode.OK, activate.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await unauthenticatedCsrfClient.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
-
         var expired = await CreateEligibleMemberAsync(GymTimeZone.Today().AddDays(-20), durationDays: 5);
         var expiredDevice = await ActivateAsync(expired);
-        var expiredCheckIn = await expiredDevice.Client.PostAsync("/api/v1/member-attendance/check-in", null);
-        Assert.Equal(HttpStatusCode.Conflict, expiredCheckIn.StatusCode);
-        Assert.Contains("expired", await expiredCheckIn.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        var device = await ActivateAsync(setup);
+
+        Assert.Empty((await device.Client.GetFromJsonAsync<AttendanceRecordResponse[]>("/api/v1/member-attendance/history", JsonOptions))!);
+        Assert.Empty((await _admin.GetFromJsonAsync<AttendanceRecordResponse[]>($"/api/v1/members/{setup.MemberId}/attendance", JsonOptions))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await device.Client.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await expiredDevice.Client.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
         var expiredToday = await expiredDevice.Client.GetFromJsonAsync<MemberAttendanceTodayResponse>("/api/v1/member-attendance/today", JsonOptions);
         Assert.False(expiredToday?.CheckedIn);
 
         var inactive = await CreateEligibleMemberAsync();
         var inactiveDevice = await ActivateAsync(inactive);
         Assert.Equal(HttpStatusCode.OK, (await _admin.PostAsync($"/api/v1/members/{inactive.MemberId}/deactivate", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await inactiveDevice.Client.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await inactiveDevice.Client.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
 
         var inactiveActivate = await _factory.CreateClient().PostAsJsonAsync("/api/v1/member-device/activate", new ActivateDeviceRequest
         {
@@ -165,7 +158,7 @@ public class AttendanceTests : IClassFixture<GymManagementApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/member-device/me")).StatusCode);
         var today = await client.GetFromJsonAsync<MemberAttendanceTodayResponse>("/api/v1/member-attendance/today", JsonOptions);
         Assert.False(today?.CheckedIn);
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
     }
 
     [Fact]
@@ -203,57 +196,21 @@ public class AttendanceTests : IClassFixture<GymManagementApiFactory>
     }
 
     [Fact]
-    public async Task Successful_activation_check_in_and_duplicate_prevention_work()
+    public async Task Manual_attendance_still_records_visits_for_activated_members()
     {
         await AdminAuthTests.LoginAsync(_admin);
         var setup = await CreateEligibleMemberAsync();
         var device = await ActivateAsync(setup);
-
-        await MemberDeviceTestHelper.AttachCsrfAsync(device.Client);
-        var checkIn = await device.Client.PostAsync("/api/v1/member-attendance/check-in", null);
-        Assert.Equal(HttpStatusCode.OK, checkIn.StatusCode);
-        var record = await checkIn.Content.ReadFromJsonAsync<AttendanceRecordResponse>(JsonOptions);
-        Assert.Equal(AttendanceMethod.Qr, record?.Method);
+        var manual = await _admin.PostAsJsonAsync("/api/v1/attendance/manual", new ManualAttendanceRequest { MemberId = setup.MemberId });
+        Assert.Equal(HttpStatusCode.OK, manual.StatusCode);
+        var record = await manual.Content.ReadFromJsonAsync<AttendanceRecordResponse>(JsonOptions);
+        Assert.Equal(AttendanceMethod.Manual, record?.Method);
         Assert.Equal(GymTimeZone.Today(), record?.AttendanceDate);
-
-        var duplicate = await device.Client.PostAsync("/api/v1/member-attendance/check-in", null);
-        Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
-        var duplicateRecord = await duplicate.Content.ReadFromJsonAsync<AttendanceRecordResponse>(JsonOptions);
-        Assert.Equal(record?.Id, duplicateRecord?.Id);
-        Assert.Equal(record?.CheckInAtUtc, duplicateRecord?.CheckInAtUtc);
 
         var today = await device.Client.GetFromJsonAsync<MemberAttendanceTodayResponse>("/api/v1/member-attendance/today", JsonOptions);
         Assert.True(today?.CheckedIn);
         Assert.Equal(record?.Id, today?.Record?.Id);
-        Assert.Equal(GymTimeZone.Today(), today?.Record?.AttendanceDate);
-    }
-
-    [Fact]
-    public async Task Concurrent_check_ins_record_attendance_once()
-    {
-        await AdminAuthTests.LoginAsync(_admin);
-        var setup = await CreateEligibleMemberAsync();
-        var device = await ActivateAsync(setup);
-        var first = _factory.CreateClient();
-        var second = _factory.CreateClient();
-        var csrfClient = _factory.CreateClient();
-        csrfClient.DefaultRequestHeaders.Add("Cookie", device.Cookie);
-        var csrf = await MemberDeviceTestHelper.GetCsrfAsync(csrfClient);
-        var cookie = string.IsNullOrWhiteSpace(csrf.Cookie) ? device.Cookie : $"{device.Cookie}; {csrf.Cookie}";
-        first.DefaultRequestHeaders.Add("Cookie", cookie);
-        first.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf.Token);
-        second.DefaultRequestHeaders.Add("Cookie", cookie);
-        second.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf.Token);
-
-        var results = await Task.WhenAll(
-            first.PostAsync("/api/v1/member-attendance/check-in", null),
-            second.PostAsync("/api/v1/member-attendance/check-in", null));
-
-        Assert.All(results, result => Assert.Equal(HttpStatusCode.OK, result.StatusCode));
-        var records = await Task.WhenAll(results.Select(result => result.Content.ReadFromJsonAsync<AttendanceRecordResponse>(JsonOptions)));
-        Assert.Equal(records[0]?.Id, records[1]?.Id);
-        var history = await device.Client.GetFromJsonAsync<AttendanceRecordResponse[]>("/api/v1/member-attendance/history", JsonOptions);
-        Assert.Single(history!);
+        Assert.Equal(HttpStatusCode.NotFound, (await device.Client.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
     }
 
     [Fact]
@@ -296,7 +253,7 @@ public class AttendanceTests : IClassFixture<GymManagementApiFactory>
         Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
 
         var revokedClient = activeDevice.Id == first.DeviceId ? first.Client : second.Client;
-        Assert.Equal(HttpStatusCode.Unauthorized, (await revokedClient.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await revokedClient.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
 
         var remaining = await CreateEligibleMemberAsync();
         var remainingDevice = await ActivateAsync(remaining);

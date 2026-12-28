@@ -481,7 +481,7 @@ public class KioskAttendanceTests : IClassFixture<GymManagementApiFactory>, IAsy
     }
 
     [Fact]
-    public async Task Kiosk_works_alongside_manual_and_phone_check_in()
+    public async Task Kiosk_works_alongside_manual_attendance_without_member_self_check_in()
     {
         var kiosk = await CreateKioskAsync();
 
@@ -495,8 +495,10 @@ public class KioskAttendanceTests : IClassFixture<GymManagementApiFactory>, IAsy
         await ScanAsync(kiosk, await GenerateQrAsync(phone));
         var manual = await _admin.PostAsJsonAsync("/api/v1/attendance/manual", new ManualAttendanceRequest { MemberId = kioskFirst.Id });
         Assert.Equal(HttpStatusCode.Conflict, manual.StatusCode);
-        var phoneCheckIn = await ReadAsync<AttendanceRecordResponse>(await phone.PostAsync("/api/v1/member-attendance/check-in", null));
-        Assert.Equal(AttendanceMethod.Kiosk, phoneCheckIn.Method);
+        Assert.Equal(HttpStatusCode.NotFound, (await phone.PostAsync("/api/v1/member-attendance/check-in", null)).StatusCode);
+        var kioskRecord = await _admin.GetFromJsonAsync<AttendanceRecordResponse[]>($"/api/v1/members/{kioskFirst.Id}/attendance", JsonOptions);
+        Assert.Single(kioskRecord!);
+        Assert.Equal(AttendanceMethod.Kiosk, kioskRecord![0].Method);
 
         Assert.Equal(1, await CountAttendanceAsync(manualFirst.Id));
         Assert.Equal(1, await CountAttendanceAsync(kioskFirst.Id));
