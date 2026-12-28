@@ -46,17 +46,24 @@ test('the logo in the mobile menu opens the admin home and closes the menu', () 
   expect(screen.queryByRole('button', { name: 'Close menu' })).toBeNull()
 })
 
-test('the member logo opens the member home', () => {
-  render(
-    <MemoryRouter initialEntries={['/member/profile']}>
-      <Routes>
-        <Route path="/member" element={<MemberLayout />}>
-          <Route path="dashboard" element={<p>Member home</p>} />
-          <Route path="profile" element={<p>Member profile</p>} />
-        </Route>
-      </Routes>
-    </MemoryRouter>,
-  )
-  fireEvent.click(screen.getByRole('link', { name: 'Go to Home' }))
-  expect(screen.getByText('Member home')).toBeTruthy()
-})
+test.each(['membership', 'workout', 'progress', 'profile', 'qr', 'attendance', 'attendance/history', 'payments/1/receipt'])(
+  'the member logo opens the member home from %s, and the header has no check-in button',
+  (section) => {
+    render(
+      <MemoryRouter initialEntries={[`/member/${section}`]}>
+        <Routes>
+          <Route path="/member" element={<MemberLayout />}>
+            <Route path="dashboard" element={<p>Member home</p>} />
+            <Route path="*" element={<p>Member section</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Member section')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Check in' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Go to Home' }))
+    expect(screen.getByText('Member home')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Check in' })).toBeNull()
+  },
+)

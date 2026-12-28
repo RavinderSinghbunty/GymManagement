@@ -1,7 +1,6 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { CreditCard, Dumbbell, Home, TrendingUp, User } from 'lucide-react'
 import { BrandLogo } from '@/components/brand/BrandLogo'
-import { Button } from '@/components/ui/button'
 
 const links = [
   { to: '/member/dashboard', label: 'Home', icon: Home },
@@ -29,11 +28,6 @@ export function MemberLayout() {
             </div>
             <h1 className="sr-only">ARYA FITNESS</h1>
           </div>
-          {!checkInScreen && (
-            <Button asChild size="lg">
-              <NavLink to="/member/attendance">Check in</NavLink>
-            </Button>
-          )}
         </div>
       </header>
       <main className={`mx-auto max-w-3xl px-4 py-5 ${checkInScreen ? 'pb-8' : 'safe-bottom'}`}>

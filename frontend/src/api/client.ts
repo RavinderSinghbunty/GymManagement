@@ -121,9 +121,10 @@ export async function apiUpload(path: string, file: File): Promise<void> {
   }
 }
 
-export async function apiGetBlob(path: string): Promise<Blob> {
+export async function apiGetBlob(path: string, signal?: AbortSignal): Promise<Blob> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method: 'GET',
+    signal,
     credentials: 'include',
     cache: 'no-store',
   })

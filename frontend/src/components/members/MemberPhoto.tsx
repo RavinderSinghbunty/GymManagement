@@ -70,7 +70,7 @@ export function MemberPhoto({ memberId, name, hasPhoto, size = 'profile' }: Memb
         role="img"
         aria-label={label}
       >
-        <UserRound className={profile ? 'size-12' : 'size-5'} aria-hidden="true" />
+        <UserRound className={cn('text-primary', profile ? 'size-12' : 'size-5')} aria-hidden="true" />
         {profile && <span className="px-2 text-center text-xs">{label}</span>}
       </div>
       {profile && failed && (

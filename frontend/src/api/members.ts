@@ -135,7 +135,8 @@ export function loadMemberPhoto(id: string): Promise<Blob | null> {
   const pending = pendingPhotos.get(id)
   if (pending) return pending
 
-  const request = apiGetBlob(`/api/v1/members/${id}/photo`)
+  // Long enough for a 2 MB photo on a slow connection, but a stalled request must not load forever.
+  const request = apiGetBlob(`/api/v1/members/${id}/photo`, AbortSignal.timeout(30_000))
     .catch((cause: unknown) => {
       if (!(cause instanceof ApiError) || cause.status !== 404) throw cause
       missingPhotos.add(id)
