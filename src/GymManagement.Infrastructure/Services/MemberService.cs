@@ -78,7 +78,8 @@ public sealed class MemberService : IMemberService
                 MobileNumber = x.MobileNumber,
                 Email = x.Email,
                 JoiningDate = x.JoiningDate,
-                AccountStatus = x.AccountStatus
+                AccountStatus = x.AccountStatus,
+                HasPhoto = x.PhotoPath != null && x.PhotoPath != ""
             })
             .ToListAsync(cancellationToken);
 
@@ -194,6 +195,8 @@ public sealed class MemberService : IMemberService
             {
                 device.RevokedAtUtc = DateTime.UtcNow;
             }
+
+            await _dbContext.RevokeQrCredentialAsync(id, cancellationToken);
         }
 
         var user = await _userManager.FindByIdAsync(member.UserId);
@@ -240,6 +243,8 @@ public sealed class MemberService : IMemberService
             {
                 device.RevokedAtUtc = DateTime.UtcNow;
             }
+
+            await _dbContext.RevokeQrCredentialAsync(id, cancellationToken);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -262,6 +267,7 @@ public sealed class MemberService : IMemberService
             device.RevokedAtUtc = DateTime.UtcNow;
         }
 
+        await _dbContext.RevokeQrCredentialAsync(id, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
         return new PinResetResponse { InitialPin = pin };
     }
@@ -283,9 +289,11 @@ public sealed class MemberService : IMemberService
     public async Task SavePhotoAsync(Guid id, Stream content, string contentType, string fileName, CancellationToken cancellationToken)
     {
         var member = await LoadMemberAsync(id, cancellationToken);
-        member.PhotoPath = await _photoStore.SaveAsync(id, content, contentType, fileName, cancellationToken);
+        var storedName = await _photoStore.SaveAsync(id, content, contentType, cancellationToken);
+        member.PhotoPath = storedName;
         member.UpdatedAtUtc = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
+        _photoStore.DeleteReplaced(id, storedName);
     }
 
     public async Task<(Stream Content, string ContentType)?> GetPhotoAsync(Guid id, CancellationToken cancellationToken)

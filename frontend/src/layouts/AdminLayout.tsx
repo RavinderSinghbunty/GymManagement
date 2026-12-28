@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import {
   CalendarCheck,
   CreditCard,
@@ -10,6 +10,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  TabletSmartphone,
   Users,
   Wallet,
   BarChart3,
@@ -30,6 +31,7 @@ const links = [
   { to: '/admin/payments', label: 'Payments', icon: Wallet },
   { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
   { to: '/admin/attendance', label: 'Attendance', icon: CalendarCheck },
+  { to: '/admin/kiosks', label: 'Attendance Kiosks', icon: TabletSmartphone },
   { to: '/admin/engagement', label: 'Member Activity', icon: Trophy },
   { to: '/admin/exercises', label: 'Exercise Library', icon: Dumbbell },
   { to: '/admin/workout-plans', label: 'Workout Plans', icon: ClipboardList },
@@ -59,7 +61,9 @@ export function AdminLayout() {
   const sidebar = (
     <div className="flex h-full min-h-full flex-col">
       <div className={`flex items-center gap-3 px-4 py-5 ${collapsed ? 'justify-center' : ''}`}>
-        <BrandLogo compact className={collapsed ? 'h-9 w-auto rounded-md' : 'h-12 w-auto rounded-md'} />
+        <Link to="/admin" aria-label="Go to Home" className="rounded-md" onClick={() => setMobileOpen(false)}>
+          <BrandLogo compact className={collapsed ? 'h-9 w-auto rounded-md' : 'h-12 w-auto rounded-md'} />
+        </Link>
         {!collapsed && (
           <p className="text-[11px] font-medium tracking-[0.18em] text-primary uppercase">Admin</p>
         )}
@@ -136,7 +140,9 @@ export function AdminLayout() {
             >
               {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
             </Button>
-            <BrandLogo compact className="h-8 w-auto rounded-md lg:hidden" />
+            <Link to="/admin" aria-label="Go to Home" className="rounded-md lg:hidden">
+              <BrandLogo compact className="h-8 w-auto rounded-md" />
+            </Link>
             <p className="hidden text-sm text-muted-foreground lg:block">{user?.userName}</p>
           </div>
           <p className="text-sm text-muted-foreground lg:hidden">{user?.userName}</p>

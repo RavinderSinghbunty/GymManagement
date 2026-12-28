@@ -1,7 +1,7 @@
 import { apiGet, apiPost, apiPut } from '@/api/client'
 import type { MemberAccountStatus, PagedResult } from '@/api/members'
 
-export type AttendanceMethod = 'Qr' | 'Manual'
+export type AttendanceMethod = 'Qr' | 'Manual' | 'Kiosk'
 
 export type MemberDeviceSession = {
   memberCode: string
@@ -111,5 +111,6 @@ export function updateAttendanceSettings(payload: AttendanceSettings) {
 }
 
 export function formatAttendanceMethod(method: AttendanceMethod) {
+  if (method === 'Kiosk') return 'Kiosk scan'
   return method === 'Qr' ? 'QR check-in' : 'Manual'
 }

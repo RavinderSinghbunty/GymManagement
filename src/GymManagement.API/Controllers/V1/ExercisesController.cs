@@ -1,3 +1,4 @@
+using GymManagement.Application.Common;
 using GymManagement.Application.Exercises;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,7 @@ public sealed class ExercisesController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<PagedResult<ExerciseResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] ExerciseListQuery query, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -24,6 +26,7 @@ public sealed class ExercisesController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [ProducesResponseType<ExerciseResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -31,6 +34,7 @@ public sealed class ExercisesController : ControllerBase
     }
 
     [HttpPost]
+    [ProducesResponseType<ExerciseResponse>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] ExerciseUpsertRequest request, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -39,6 +43,7 @@ public sealed class ExercisesController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [ProducesResponseType<ExerciseResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(Guid id, [FromBody] ExerciseUpsertRequest request, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -46,6 +51,7 @@ public sealed class ExercisesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/activate")]
+    [ProducesResponseType<ExerciseResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Activate(Guid id, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -53,6 +59,7 @@ public sealed class ExercisesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/deactivate")]
+    [ProducesResponseType<ExerciseResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
     {
         DisableCaching();

@@ -84,6 +84,15 @@ This roadmap keeps the portal incremental. Each stage starts only after the prev
 - Member engagement dashboard and achievements screen
 - Admin engagement overview, attendance ranking, and streak statistics
 
+## Stage 10 — QR attendance kiosk
+
+**Status: implemented and tested locally; not deployed** (pending owner review and a test on the real tablet)
+
+- Personal member QR with regeneration
+- Kiosk registration, one-time activation, revocation and history
+- Full-screen tablet scanning page using the existing attendance service
+- The Stage 5 gym QR flow is still available
+
 ## Later stages (not started)
 
 These are planning placeholders. Scope and order may be refined before implementation.

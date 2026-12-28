@@ -1,9 +1,13 @@
+using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
+
 namespace GymManagement.Application;
 
 public static class DatabaseConnectionGuard
 {
     public const string DevelopmentDatabaseName = "GymManagement_Dev";
     public const string TestDatabaseName = "GymManagement_Test";
+    public const string ProductionDatabaseNameKey = "DatabaseSafety:ProductionDatabaseName";
 
     private static readonly string[] ProductionMarkers =
     [
@@ -11,6 +15,51 @@ public static class DatabaseConnectionGuard
         "smarterasp.net",
         "database.windows.net"
     ];
+
+    /// <summary>
+    /// Applies the database rule for the host environment. Environments without a rule are refused.
+    /// </summary>
+    public static void EnsureForEnvironment(
+        string? environmentName,
+        string? connectionString,
+        string? productionDatabaseName)
+    {
+        if (string.Equals(environmentName, "Development", StringComparison.OrdinalIgnoreCase))
+        {
+            EnsureDevelopmentDatabase(connectionString);
+        }
+        else if (string.Equals(environmentName, "Testing", StringComparison.OrdinalIgnoreCase))
+        {
+            EnsureTestDatabase(connectionString);
+        }
+        else if (string.Equals(environmentName, "Production", StringComparison.OrdinalIgnoreCase))
+        {
+            EnsureProductionDatabase(connectionString, productionDatabaseName);
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                $"Environment '{environmentName}' has no database safety rule. Use Development, Testing, or Production.");
+        }
+    }
+
+    public static void EnsureProductionDatabase(string? connectionString, string? productionDatabaseName)
+    {
+        var requiredDatabaseName = productionDatabaseName?.Trim();
+        if (string.IsNullOrEmpty(requiredDatabaseName))
+        {
+            throw new InvalidOperationException(
+                $"Production requires the '{ProductionDatabaseNameKey}' setting.");
+        }
+
+        if (IsNonProductionDatabase(requiredDatabaseName))
+        {
+            throw new InvalidOperationException(
+                $"'{ProductionDatabaseNameKey}' must not name the Development or Testing database.");
+        }
+
+        EnsureDatabaseName(connectionString, requiredDatabaseName);
+    }
 
     public static void EnsureDevelopmentDatabase(string? connectionString)
     {
@@ -22,19 +71,9 @@ public static class DatabaseConnectionGuard
         EnsureSafeConnection(connectionString, TestDatabaseName);
     }
 
-    public static void EnsureSafeConnection(string? connectionString, string requiredDatabaseName)
+    public static void EnsureSafeConnection([NotNull] string? connectionString, string requiredDatabaseName)
     {
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            throw new InvalidOperationException("A SQL Server connection string is required.");
-        }
-
-        var databaseName = GetDatabaseName(connectionString);
-        if (!string.Equals(databaseName, requiredDatabaseName, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"Refusing to use database '{databaseName}'. This environment requires '{requiredDatabaseName}'.");
-        }
+        EnsureDatabaseName(connectionString, requiredDatabaseName);
 
         var dataSource = GetValue(connectionString, "Data Source", "Server", "Addr", "Address", "Network Address");
         if (ContainsProductionMarker(dataSource) || ContainsProductionMarker(connectionString))
@@ -48,28 +87,46 @@ public static class DatabaseConnectionGuard
         return GetValue(connectionString, "Initial Catalog", "Database") ?? string.Empty;
     }
 
-    private static string? GetValue(string connectionString, params string[] keys)
+    private static void EnsureDatabaseName([NotNull] string? connectionString, string requiredDatabaseName)
     {
-        foreach (var segment in connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        if (string.IsNullOrWhiteSpace(connectionString))
         {
-            var separatorIndex = segment.IndexOf('=');
-            if (separatorIndex <= 0)
-            {
-                continue;
-            }
-
-            var key = segment[..separatorIndex].Trim();
-            var value = segment[(separatorIndex + 1)..].Trim();
-            foreach (var expected in keys)
-            {
-                if (string.Equals(key, expected, StringComparison.OrdinalIgnoreCase))
-                {
-                    return value;
-                }
-            }
+            throw new InvalidOperationException("A SQL Server connection string is required.");
         }
 
-        return null;
+        var databaseName = GetDatabaseName(connectionString);
+        if (!string.Equals(databaseName, requiredDatabaseName, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Refusing to use database '{databaseName}'. This environment requires '{requiredDatabaseName}'.");
+        }
+    }
+
+    private static bool IsNonProductionDatabase(string databaseName) =>
+        string.Equals(databaseName, DevelopmentDatabaseName, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(databaseName, TestDatabaseName, StringComparison.OrdinalIgnoreCase);
+
+    private static string? GetValue(string connectionString, params string[] keys)
+    {
+        var builder = new DbConnectionStringBuilder();
+        try
+        {
+            builder.ConnectionString = connectionString;
+        }
+        catch (ArgumentException)
+        {
+            // The original exception is dropped so connection string content cannot reach the logs.
+            throw new InvalidOperationException("The SQL Server connection string is not valid.");
+        }
+
+        var values = keys.Where(builder.ContainsKey).Select(key => builder[key].ToString()?.Trim()).ToArray();
+        if (values.Length > 1)
+        {
+            // SqlClient would let the last synonym win, so the checked value might not be the one used.
+            throw new InvalidOperationException($"The SQL Server connection string sets '{keys[0]}' more than once.");
+        }
+
+        return values.SingleOrDefault();
     }
 
     private static bool ContainsProductionMarker(string? value)

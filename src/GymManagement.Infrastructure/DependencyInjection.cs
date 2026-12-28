@@ -33,7 +33,10 @@ public static class DependencyInjection
         IHostEnvironment environment)
     {
         var connectionString = configuration.GetConnectionString("DefaultConnection");
-        EnsureConnectionIsSafe(connectionString, environment);
+        DatabaseConnectionGuard.EnsureForEnvironment(
+            environment.EnvironmentName,
+            connectionString,
+            configuration[DatabaseConnectionGuard.ProductionDatabaseNameKey]);
 
         services.AddDbContext<GymDbContext>(options =>
             options.UseSqlServer(connectionString, sql =>
@@ -90,6 +93,9 @@ public static class DependencyInjection
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, MemberDeviceAuthenticationHandler>(
                 MemberDeviceAuthenticationDefaults.Scheme,
+                _ => { })
+            .AddScheme<AuthenticationSchemeOptions, KioskAuthenticationHandler>(
+                KioskAuthenticationDefaults.Scheme,
                 _ => { });
         services.AddAuthorization(options =>
         {
@@ -99,6 +105,12 @@ public static class DependencyInjection
                 policy.RequireAuthenticatedUser();
                 policy.RequireRole("MemberDevice");
             });
+            options.AddPolicy(KioskAuthenticationDefaults.Scheme, policy =>
+            {
+                policy.AddAuthenticationSchemes(KioskAuthenticationDefaults.Scheme);
+                policy.RequireAuthenticatedUser();
+                policy.RequireRole(KioskAuthenticationDefaults.Scheme);
+            });
         });
         services.AddScoped<ICurrentAdminAccessor, CurrentAdminAccessor>();
         services.AddScoped<ICurrentMemberDeviceAccessor, CurrentMemberDeviceAccessor>();
@@ -106,6 +118,9 @@ public static class DependencyInjection
         services.AddScoped<IMemberDeviceService, MemberDeviceService>();
         services.AddScoped<IMemberPortalService, MemberPortalService>();
         services.AddScoped<IAttendanceService, AttendanceService>();
+        services.AddScoped<ICurrentKioskAccessor, CurrentKioskAccessor>();
+        services.AddScoped<IKioskService, KioskService>();
+        services.AddScoped<IMemberQrService, MemberQrService>();
         services.AddScoped<IEngagementService, EngagementService>();
         services.AddScoped<IExerciseService, ExerciseService>();
         services.AddScoped<IWorkoutPlanService, WorkoutPlanService>();
@@ -121,16 +136,5 @@ public static class DependencyInjection
             .AddDbContextCheck<GymDbContext>("database");
 
         return services;
-    }
-
-    private static void EnsureConnectionIsSafe(string? connectionString, IHostEnvironment environment)
-    {
-        if (environment.IsEnvironment("Testing"))
-        {
-            DatabaseConnectionGuard.EnsureTestDatabase(connectionString);
-            return;
-        }
-
-        DatabaseConnectionGuard.EnsureDevelopmentDatabase(connectionString);
     }
 }

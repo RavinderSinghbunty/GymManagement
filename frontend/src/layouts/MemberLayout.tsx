@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { CreditCard, Dumbbell, Home, TrendingUp, User } from 'lucide-react'
 import { BrandLogo } from '@/components/brand/BrandLogo'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,9 @@ export function MemberLayout() {
       <header className="sticky top-0 z-30 border-b border-border bg-secondary print:hidden">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
-            <BrandLogo compact className="h-10 w-auto shrink-0 rounded-md" />
+            <Link to="/member/dashboard" aria-label="Go to Home" className="shrink-0 rounded-md">
+              <BrandLogo compact className="h-10 w-auto rounded-md" />
+            </Link>
             <div className="hidden min-w-0 sm:block">
               <p className="text-[11px] font-medium tracking-[0.18em] text-primary uppercase">Member</p>
               <p className="truncate text-sm font-semibold">ARYA FITNESS</p>

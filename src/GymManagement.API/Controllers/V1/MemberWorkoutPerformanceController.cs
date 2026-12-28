@@ -1,3 +1,4 @@
+using GymManagement.Application.Common;
 using GymManagement.Application.Performance;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,7 @@ public sealed class MemberWorkoutPerformanceController : ControllerBase
     }
 
     [HttpGet("exercises")]
+    [ProducesResponseType<PagedResult<WorkoutPerformanceExerciseListItemResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Exercises([FromQuery] WorkoutPerformanceExerciseListQuery query, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -24,6 +26,7 @@ public sealed class MemberWorkoutPerformanceController : ControllerBase
     }
 
     [HttpGet("exercises/{exerciseId:guid}")]
+    [ProducesResponseType<WorkoutPerformanceDetailResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Exercise(
         Guid exerciseId,
         [FromQuery] WorkoutPerformanceDetailQuery query,
@@ -34,6 +37,7 @@ public sealed class MemberWorkoutPerformanceController : ControllerBase
     }
 
     [HttpGet("summary")]
+    [ProducesResponseType<WorkoutPerformanceSummaryResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Summary(CancellationToken cancellationToken)
     {
         DisableCaching();

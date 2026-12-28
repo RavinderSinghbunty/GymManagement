@@ -1,6 +1,14 @@
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
-let csrfToken: string | null = null
+const defaultCsrfPath = '/api/v1/member-portal/csrf'
+
+// Tokens are bound to the signed-in identity, so each identity has its own endpoint and token.
+const csrfTokens = new Map<string, string>()
+
+export type MutationOptions = {
+  csrfPath?: string
+  signal?: AbortSignal
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -50,15 +58,16 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   return (await response.json()) as T
 }
 
-async function ensureCsrfToken(): Promise<string> {
-  if (csrfToken) return csrfToken
-  const payload = await request<{ token: string }>('/api/v1/member-portal/csrf', { method: 'GET' })
-  csrfToken = payload.token
-  return csrfToken
+async function ensureCsrfToken({ csrfPath = defaultCsrfPath, signal }: MutationOptions): Promise<string> {
+  const known = csrfTokens.get(csrfPath)
+  if (known) return known
+  const { token } = await request<{ token: string }>(csrfPath, { method: 'GET', signal })
+  csrfTokens.set(csrfPath, token)
+  return token
 }
 
-async function mutatingHeaders(contentType?: string): Promise<HeadersInit> {
-  const token = await ensureCsrfToken()
+async function mutatingHeaders(contentType?: string, options: MutationOptions = {}): Promise<HeadersInit> {
+  const token = await ensureCsrfToken(options)
   return {
     'X-CSRF-TOKEN': token,
     ...(contentType ? { 'Content-Type': contentType } : {}),
@@ -69,44 +78,32 @@ export function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   return request<T>(path, { method: 'GET', signal })
 }
 
-export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  try {
-    return await request<T>(path, {
-      method: 'POST',
-      headers: await mutatingHeaders(body === undefined ? undefined : 'application/json'),
+async function mutate<T>(method: 'POST' | 'PUT', path: string, body: unknown, options: MutationOptions): Promise<T> {
+  const send = async () =>
+    request<T>(path, {
+      method,
+      headers: await mutatingHeaders(body === undefined ? undefined : 'application/json', options),
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: options.signal,
     })
+
+  try {
+    return await send()
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 400 && cause.message.includes('could not be verified')) {
-      csrfToken = null
-      return request<T>(path, {
-        method: 'POST',
-        headers: await mutatingHeaders(body === undefined ? undefined : 'application/json'),
-        body: body === undefined ? undefined : JSON.stringify(body),
-      })
+      csrfTokens.delete(options.csrfPath ?? defaultCsrfPath)
+      return send()
     }
     throw cause
   }
 }
 
-export async function apiPut<T>(path: string, body: unknown): Promise<T> {
-  try {
-    return await request<T>(path, {
-      method: 'PUT',
-      headers: await mutatingHeaders('application/json'),
-      body: JSON.stringify(body),
-    })
-  } catch (cause) {
-    if (cause instanceof ApiError && cause.status === 400 && cause.message.includes('could not be verified')) {
-      csrfToken = null
-      return request<T>(path, {
-        method: 'PUT',
-        headers: await mutatingHeaders('application/json'),
-        body: JSON.stringify(body),
-      })
-    }
-    throw cause
-  }
+export function apiPost<T>(path: string, body?: unknown, options: MutationOptions = {}): Promise<T> {
+  return mutate<T>('POST', path, body, options)
+}
+
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return mutate<T>('PUT', path, body, {})
 }
 
 export async function apiUpload(path: string, file: File): Promise<void> {
@@ -137,5 +134,5 @@ export async function apiGetBlob(path: string): Promise<Blob> {
 }
 
 export function clearCsrfToken() {
-  csrfToken = null
+  csrfTokens.clear()
 }

@@ -59,6 +59,9 @@ export function MemberDashboardPage() {
           <p className="text-sm">{engagement.motivationalMessage}</p>
         </CardContent>
       </Card>
+      <Button asChild size="lg" className="w-full">
+        <Link to="/member/qr">Show my entry QR</Link>
+      </Button>
       <section aria-labelledby="fitness-journey-heading" className="space-y-3">
         <h2 id="fitness-journey-heading" className="text-lg font-semibold">Gym visits</h2>
         <div className="grid grid-cols-2 gap-3">

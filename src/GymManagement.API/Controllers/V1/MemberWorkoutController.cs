@@ -1,4 +1,5 @@
 using GymManagement.API.Filters;
+using GymManagement.Application.Common;
 using GymManagement.Application.Workouts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,6 +19,7 @@ public sealed class MemberWorkoutController : ControllerBase
     }
 
     [HttpGet("today")]
+    [ProducesResponseType<MemberTodayWorkoutResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Today(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -25,6 +27,7 @@ public sealed class MemberWorkoutController : ControllerBase
     }
 
     [HttpGet("sessions/active")]
+    [ProducesResponseType<WorkoutSessionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Active(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -36,6 +39,7 @@ public sealed class MemberWorkoutController : ControllerBase
 
     [HttpPost("sessions")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType<WorkoutSessionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Start([FromBody] StartWorkoutSessionRequest? request, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -43,6 +47,7 @@ public sealed class MemberWorkoutController : ControllerBase
     }
 
     [HttpGet("sessions/{sessionId:guid}")]
+    [ProducesResponseType<WorkoutSessionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Session(Guid sessionId, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -51,6 +56,7 @@ public sealed class MemberWorkoutController : ControllerBase
 
     [HttpPut("sessions/{sessionId:guid}/exercises/{sessionExerciseId:guid}/sets/{setNumber:int}")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType<WorkoutSessionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> RecordSet(
         Guid sessionId,
         Guid sessionExerciseId,
@@ -64,6 +70,7 @@ public sealed class MemberWorkoutController : ControllerBase
 
     [HttpPost("sessions/{sessionId:guid}/exercises/{sessionExerciseId:guid}/complete")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType<WorkoutSessionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CompleteExercise(Guid sessionId, Guid sessionExerciseId, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -72,6 +79,7 @@ public sealed class MemberWorkoutController : ControllerBase
 
     [HttpPost("sessions/{sessionId:guid}/exercises/{sessionExerciseId:guid}/skip")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType<WorkoutSessionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> SkipExercise(
         Guid sessionId,
         Guid sessionExerciseId,
@@ -84,6 +92,7 @@ public sealed class MemberWorkoutController : ControllerBase
 
     [HttpPost("sessions/{sessionId:guid}/abandon")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType<WorkoutSessionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Abandon(Guid sessionId, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -92,6 +101,7 @@ public sealed class MemberWorkoutController : ControllerBase
 
     [HttpPost("sessions/{sessionId:guid}/finish")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType<WorkoutSessionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Finish(Guid sessionId, [FromBody] FinishWorkoutSessionRequest? request, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -99,6 +109,7 @@ public sealed class MemberWorkoutController : ControllerBase
     }
 
     [HttpGet("history")]
+    [ProducesResponseType<PagedResult<WorkoutHistoryItemResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> History([FromQuery] WorkoutHistoryQuery query, CancellationToken cancellationToken)
     {
         DisableCaching();

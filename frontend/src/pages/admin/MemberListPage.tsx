@@ -7,6 +7,7 @@ import {
   type SortDirection,
 } from '@/api/members'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
+import { MemberPhoto } from '@/components/members/MemberPhoto'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState, LoadingState } from '@/components/ui/feedback'
@@ -113,9 +114,12 @@ export function MemberListPage() {
             }
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-base font-semibold">{member.fullName}</p>
-                <p className="text-sm text-muted-foreground">{member.memberCode}</p>
+              <div className="flex min-w-0 items-center gap-3">
+                <MemberPhoto memberId={member.id} name={member.fullName} hasPhoto={member.hasPhoto} size="thumbnail" />
+                <div className="min-w-0">
+                  <p className="text-base font-semibold break-words">{member.fullName}</p>
+                  <p className="text-sm text-muted-foreground">{member.memberCode}</p>
+                </div>
               </div>
               <StatusBadge status={member.accountStatus} />
             </div>
@@ -154,7 +158,12 @@ export function MemberListPage() {
                     {member.memberCode}
                   </Link>
                 </TableCell>
-                <TableCell>{member.fullName}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-3">
+                    <MemberPhoto memberId={member.id} name={member.fullName} hasPhoto={member.hasPhoto} size="thumbnail" />
+                    {member.fullName}
+                  </div>
+                </TableCell>
                 <TableCell>{member.mobileNumber}</TableCell>
                 <TableCell>{member.joiningDate}</TableCell>
                 <TableCell>

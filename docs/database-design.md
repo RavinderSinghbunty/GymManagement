@@ -42,7 +42,31 @@ Test:
 Server=localhost;Database=GymManagement_Test;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true
 ```
 
-The API refuses to start unless the configured database is `GymManagement_Dev`, except when the environment is `Testing`, which requires `GymManagement_Test`. Production-looking hosts such as SmarterASP.NET are rejected.
+## Environment database protection
+
+`DatabaseConnectionGuard` checks the connection string at startup, before any connection is opened. The API refuses to start if the check fails.
+
+| Environment | Required database |
+| --- | --- |
+| `Development` | `GymManagement_Dev` |
+| `Testing` | `GymManagement_Test` |
+| `Production` | The name in `DatabaseSafety:ProductionDatabaseName` |
+| Any other | None. Startup is refused. |
+
+- Development and Testing also reject production-looking hosts such as SmarterASP.NET.
+- Production refuses to start if `DatabaseSafety:ProductionDatabaseName` is missing, or if it names the Development or Testing database.
+- The production database name is matched exactly, including letter case. It is not stored in source code.
+- Empty or malformed connection strings, and strings that set the database with more than one keyword, are rejected.
+
+Production settings are supplied by the host as environment variables:
+
+```
+ASPNETCORE_ENVIRONMENT=Production
+DatabaseSafety__ProductionDatabaseName=<production database name>
+ConnectionStrings__DefaultConnection=<production connection string>
+```
+
+Migrations and admin account provisioning run automatically only in Development and Testing. In Production, both are separate, deliberate steps. The EF Core design-time tools accept only the Development and Testing databases.
 
 Integration tests:
 
@@ -61,6 +85,7 @@ Integration tests:
 - `20261225183354_AddPaymentsRefundsAndReceipts`: `Payments`, `PaymentRefunds`, `PaymentReversals`, and `PaymentReceiptSequences`
 - `20261225184111_AddAttendanceAndGymSettings`: `AttendanceRecords`, `GymSettings`, and member PIN lockout columns
 - `20261226023636_AddAttendanceEngagement`: `MonthlyAttendanceGoals`, `MemberAchievements`, and `GymSettings.MonthlyAttendanceGoalDays`
+- `20261228123341_AddKioskAttendance`: `MemberQrCredentials`, `AttendanceKiosks`, `AttendanceKioskEvents`, and nullable `AttendanceRecords.KioskId`
 
 Identity tables were preserved. Unique indexes exist on `Members.MemberCode`, `Members.MobileNumber`, and `Members.UserId`. Additional indexes exist on `Members.FullName` and `Members.AccountStatus`.
 
@@ -77,6 +102,8 @@ Member PINs are stored as hashes. Device tokens are stored as hashes. Identity u
 Stage 6 reused the existing member, subscription, payment, attendance, and device tables. No member-portal schema or migration was required.
 
 Stage 7 added `MonthlyAttendanceGoals` with a unique index on `Year` and `Month`, and `MemberAchievements` with a unique index on `MemberId` and `AchievementCode`. Achievement foreign keys use restrict delete. `GymSettings.MonthlyAttendanceGoalDays` defaults to 12. Streaks and monthly progress remain derived from `AttendanceRecords`; they are not stored as authoritative counts.
+
+The attendance kiosk adds three tables and one nullable column; existing rows are not changed. QR codes, activation codes and kiosk sessions are stored only as SHA-256 hashes. `AttendanceRecords.Method` can also be `Kiosk`, and `KioskId` shows which tablet recorded the visit. Kiosks are revoked, never deleted.
 
 ## Design principles
 
@@ -113,7 +140,7 @@ These remain design notes until a later approved stage.
 
 ### Attendance
 
-- **Attendance record**: member, optional device, UTC check-in timestamp, gym-local date, method (`QR` or `Manual`), and correction audit fields.
+- **Attendance record**: member, optional device, UTC check-in timestamp, gym-local date, method (`QR`, `Manual` or `Kiosk`), and correction audit fields.
 - **Gym settings**: gym name, permanent attendance URL, expired-membership policy, maximum active devices, and default monthly attendance goal.
 - **Monthly attendance goal**: snapshotted target days for a gym-local calendar month.
 - **Member achievement**: persistent award of a catalog achievement to a member.

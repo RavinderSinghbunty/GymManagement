@@ -1,4 +1,4 @@
-import { apiGet, apiGetBlob, apiPost, apiPut, apiUpload } from '@/api/client'
+import { ApiError, apiGet, apiGetBlob, apiPost, apiPut, apiUpload } from '@/api/client'
 
 export type MemberAccountStatus = 'Active' | 'Inactive'
 export type Gender = 'Unspecified' | 'Male' | 'Female' | 'Other'
@@ -13,6 +13,7 @@ export type MemberListItem = {
   email?: string | null
   joiningDate: string
   accountStatus: MemberAccountStatus
+  hasPhoto: boolean
 }
 
 export type MemberDevice = {
@@ -118,10 +119,35 @@ export function revokeMemberDevice(memberId: string, deviceId: string) {
   return apiPost<void>(`/api/v1/members/${memberId}/devices/${deviceId}/revoke`)
 }
 
-export function uploadMemberPhoto(id: string, file: File) {
-  return apiUpload(`/api/v1/members/${id}/photo`, file)
+// Missing photos are remembered until the page is reloaded so they are not requested again.
+const missingPhotos = new Set<string>()
+const pendingPhotos = new Map<string, Promise<Blob | null>>()
+
+export async function uploadMemberPhoto(id: string, file: File) {
+  await apiUpload(`/api/v1/members/${id}/photo`, file)
+  missingPhotos.delete(id)
+  pendingPhotos.delete(id)
 }
 
-export function getMemberPhoto(id: string) {
-  return apiGetBlob(`/api/v1/members/${id}/photo`)
+/** Resolves to null when the member has no usable photo. Other failures are thrown. */
+export function loadMemberPhoto(id: string): Promise<Blob | null> {
+  if (missingPhotos.has(id)) return Promise.resolve(null)
+  const pending = pendingPhotos.get(id)
+  if (pending) return pending
+
+  const request = apiGetBlob(`/api/v1/members/${id}/photo`)
+    .catch((cause: unknown) => {
+      if (!(cause instanceof ApiError) || cause.status !== 404) throw cause
+      missingPhotos.add(id)
+      return null
+    })
+    .finally(() => {
+      if (pendingPhotos.get(id) === request) pendingPhotos.delete(id)
+    })
+  pendingPhotos.set(id, request)
+  return request
+}
+
+export function markMemberPhotoMissing(id: string) {
+  missingPhotos.add(id)
 }

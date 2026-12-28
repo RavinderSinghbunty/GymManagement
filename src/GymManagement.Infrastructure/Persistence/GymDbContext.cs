@@ -22,6 +22,9 @@ public class GymDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<PaymentReversal> PaymentReversals => Set<PaymentReversal>();
     public DbSet<PaymentReceiptSequence> PaymentReceiptSequences => Set<PaymentReceiptSequence>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<MemberQrCredential> MemberQrCredentials => Set<MemberQrCredential>();
+    public DbSet<AttendanceKiosk> AttendanceKiosks => Set<AttendanceKiosk>();
+    public DbSet<AttendanceKioskEvent> AttendanceKioskEvents => Set<AttendanceKioskEvent>();
     public DbSet<GymSettings> GymSettings => Set<GymSettings>();
     public DbSet<MonthlyAttendanceGoal> MonthlyAttendanceGoals => Set<MonthlyAttendanceGoal>();
     public DbSet<MemberAchievement> MemberAchievements => Set<MemberAchievement>();
@@ -227,6 +230,49 @@ public class GymDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany()
                 .HasForeignKey(x => x.MemberDeviceId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Kiosk)
+                .WithMany()
+                .HasForeignKey(x => x.KioskId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<MemberQrCredential>(entity =>
+        {
+            entity.ToTable("MemberQrCredentials");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => x.MemberId)
+                .IsUnique()
+                .HasFilter("[RevokedAtUtc] IS NULL")
+                .HasDatabaseName("IX_MemberQrCredentials_ActiveMember");
+            entity.HasOne(x => x.Member)
+                .WithMany()
+                .HasForeignKey(x => x.MemberId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AttendanceKiosk>(entity =>
+        {
+            entity.ToTable("AttendanceKiosks");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.ActivationCodeHash).HasMaxLength(64).IsConcurrencyToken();
+            entity.Property(x => x.SessionTokenHash).HasMaxLength(64);
+            entity.HasIndex(x => x.ActivationCodeHash).IsUnique();
+            entity.HasMany(x => x.Events)
+                .WithOne(x => x.Kiosk)
+                .HasForeignKey(x => x.KioskId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<AttendanceKioskEvent>(entity =>
+        {
+            entity.ToTable("AttendanceKioskEvents");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ActorUserId).HasMaxLength(450);
+            entity.Property(x => x.ActorUserName).HasMaxLength(256);
+            entity.HasIndex(x => new { x.KioskId, x.OccurredAtUtc });
         });
 
         builder.Entity<GymSettings>(entity =>

@@ -8,6 +8,7 @@ import {
   recordManualAttendance,
   type AttendanceRecord,
 } from '@/api/attendance'
+import { formatGymTime, parseUtcTimestamp } from '@/api/engagement'
 import { listMembers, type MemberListItem } from '@/api/members'
 import { gymToday } from '@/api/memberships'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
@@ -105,9 +106,14 @@ export function AttendancePage() {
         title="Attendance"
         description="Today and historical gym check-ins."
         actions={
-          <Button asChild variant="outline" className="w-full sm:w-auto">
-            <Link to="/admin/attendance/qr">Gym QR code</Link>
-          </Button>
+          <>
+            <Button asChild variant="outline" className="w-full sm:w-auto">
+              <Link to="/admin/kiosks">Attendance kiosks</Link>
+            </Button>
+            <Button asChild variant="outline" className="w-full sm:w-auto">
+              <Link to="/admin/attendance/qr">Gym QR code</Link>
+            </Button>
+          </>
         }
       />
       <div className="grid grid-cols-2 gap-3">
@@ -176,7 +182,7 @@ export function AttendancePage() {
               {record.isCorrected ? ' · Corrected' : ''}
             </p>
             <p className="text-sm text-muted-foreground">
-              {record.attendanceDate} · {new Date(record.checkInAtUtc).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+              {record.attendanceDate} · {formatGymTime(record.checkInAtUtc)}
             </p>
           </DataCard>
         ))}
@@ -202,7 +208,7 @@ export function AttendancePage() {
                   <p className="text-xs text-muted-foreground">{record.memberCode}</p>
                 </TableCell>
                 <TableCell>{record.attendanceDate}</TableCell>
-                <TableCell>{new Date(record.checkInAtUtc).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</TableCell>
+                <TableCell>{formatGymTime(record.checkInAtUtc)}</TableCell>
                 <TableCell>
                   {formatAttendanceMethod(record.method)}
                   {record.isCorrected && <Badge className="ml-2" variant="secondary">Corrected</Badge>}
@@ -253,7 +259,7 @@ export function AttendancePage() {
 }
 
 function toLocalInput(value: string) {
-  const date = new Date(value)
+  const date = parseUtcTimestamp(value)
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
   return local.toISOString().slice(0, 16)
 }

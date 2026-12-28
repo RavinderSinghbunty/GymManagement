@@ -35,6 +35,7 @@ public sealed class MemberListItemResponse
     public string? Email { get; set; }
     public DateOnly JoiningDate { get; set; }
     public MemberAccountStatus AccountStatus { get; set; }
+    public bool HasPhoto { get; set; }
 }
 
 public sealed class MemberDetailsResponse

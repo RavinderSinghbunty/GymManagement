@@ -17,6 +17,7 @@ public sealed class EngagementController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<AdminEngagementOverviewResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Overview([FromQuery] AdminEngagementQuery query, CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";

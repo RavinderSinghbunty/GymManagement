@@ -7,6 +7,7 @@ public class AttendanceRecord
     public Guid Id { get; set; }
     public Guid MemberId { get; set; }
     public Guid? MemberDeviceId { get; set; }
+    public Guid? KioskId { get; set; }
     public DateTime CheckInAtUtc { get; set; }
     public DateOnly AttendanceDate { get; set; }
     public AttendanceMethod Method { get; set; }
@@ -21,4 +22,5 @@ public class AttendanceRecord
 
     public Member Member { get; set; } = null!;
     public MemberDevice? MemberDevice { get; set; }
+    public AttendanceKiosk? Kiosk { get; set; }
 }

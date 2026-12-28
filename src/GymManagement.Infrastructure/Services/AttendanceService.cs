@@ -17,6 +17,7 @@ public sealed class AttendanceService : IAttendanceService
     private readonly GymSettingsStore _settingsStore;
     private readonly ICurrentMemberDeviceAccessor _currentDevice;
     private readonly ICurrentAdminAccessor _currentAdmin;
+    private readonly ICurrentKioskAccessor _currentKiosk;
     private readonly IEngagementService _engagementService;
 
     public AttendanceService(
@@ -24,24 +25,54 @@ public sealed class AttendanceService : IAttendanceService
         GymSettingsStore settingsStore,
         ICurrentMemberDeviceAccessor currentDevice,
         ICurrentAdminAccessor currentAdmin,
+        ICurrentKioskAccessor currentKiosk,
         IEngagementService engagementService)
     {
         _dbContext = dbContext;
         _settingsStore = settingsStore;
         _currentDevice = currentDevice;
         _currentAdmin = currentAdmin;
+        _currentKiosk = currentKiosk;
         _engagementService = engagementService;
     }
 
     public async Task<AttendanceRecordResponse> CheckInAsync(CancellationToken cancellationToken)
     {
         var device = await LoadActiveDeviceAsync(cancellationToken);
-        return await RecordAsync(
-            device.Member,
-            device.Id,
+        var (record, _) = await RecordAsync(
+            device.MemberId,
             AttendanceMethod.Qr,
             DateTime.UtcNow,
-            cancellationToken);
+            cancellationToken,
+            deviceId: device.Id);
+        return record;
+    }
+
+    public async Task<KioskCheckInResponse> CheckInAtKioskAsync(KioskCheckInRequest request, CancellationToken cancellationToken)
+    {
+        if (!MemberQrCode.TryParse(request.QrCode, out var code))
+        {
+            throw new KioskCheckInRejectedException(KioskCheckInRejection.InvalidQr);
+        }
+
+        var tokenHash = MemberQrCode.Hash(code);
+        var credential = await _dbContext.MemberQrCredentials.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TokenHash == tokenHash, cancellationToken)
+            ?? throw new KioskCheckInRejectedException(KioskCheckInRejection.InvalidQr);
+
+        var (record, isNew) = await RecordAsync(
+            credential.MemberId,
+            AttendanceMethod.Kiosk,
+            DateTime.UtcNow,
+            cancellationToken,
+            kioskId: _currentKiosk.KioskId,
+            qrCredentialId: credential.Id);
+        return new KioskCheckInResponse
+        {
+            AlreadyCheckedIn = !isNew,
+            MemberName = record.MemberName,
+            CheckInAtUtc = record.CheckInAtUtc
+        };
     }
 
     public async Task<MemberAttendanceTodayResponse> GetTodayAsync(CancellationToken cancellationToken)
@@ -124,17 +155,17 @@ public sealed class AttendanceService : IAttendanceService
     public async Task<AttendanceRecordResponse> RecordManualAsync(ManualAttendanceRequest request, CancellationToken cancellationToken)
     {
         AttendanceValidator.ValidateManual(request);
-        var member = await _dbContext.Members
-            .Include(x => x.Subscriptions)
-            .FirstOrDefaultAsync(x => x.Id == request.MemberId, cancellationToken)
-            ?? throw new NotFoundException("The member was not found.");
+        if (!await _dbContext.Members.AnyAsync(x => x.Id == request.MemberId, cancellationToken))
+        {
+            throw new NotFoundException("The member was not found.");
+        }
 
-        return await RecordAsync(
-            member,
-            deviceId: null,
+        var (record, _) = await RecordAsync(
+            request.MemberId,
             AttendanceMethod.Manual,
             ToUtc(request.CheckInAtUtc, DateTime.UtcNow),
             cancellationToken);
+        return record;
     }
 
     public async Task<AttendanceRecordResponse> CorrectAsync(Guid id, CorrectAttendanceRequest request, CancellationToken cancellationToken)
@@ -161,7 +192,16 @@ public sealed class AttendanceService : IAttendanceService
         record.CorrectedByUserId = _currentAdmin.UserId;
         record.CorrectedByUserName = _currentAdmin.UserName;
         record.CorrectionReason = request.Reason.Trim();
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
+        {
+            // The member checked in for that day after the duplicate check above.
+            throw new ConflictException("The member already has attendance recorded for that gym day.");
+        }
+
         await _engagementService.TryAwardAfterAttendanceAsync(record.MemberId, cancellationToken);
         return Map(record);
     }
@@ -231,21 +271,23 @@ public sealed class AttendanceService : IAttendanceService
         return MapSettings(settings);
     }
 
-    private async Task<AttendanceRecordResponse> RecordAsync(
-        Member member,
-        Guid? deviceId,
+    private async Task<(AttendanceRecordResponse Record, bool IsNew)> RecordAsync(
+        Guid memberId,
         AttendanceMethod method,
         DateTime checkInAtUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? deviceId = null,
+        Guid? kioskId = null,
+        Guid? qrCredentialId = null)
     {
         var settings = await _settingsStore.GetAsync(cancellationToken);
         var attendanceDate = GymTimeZone.ToLocalDate(checkInAtUtc);
 
-        var response = await ExecuteLockedAsync(member.Id, async () =>
+        var result = await _dbContext.ExecuteMemberLockedAsync(memberId, async () =>
         {
             var current = await _dbContext.Members
                 .Include(x => x.Subscriptions)
-                .FirstAsync(x => x.Id == member.Id, cancellationToken);
+                .FirstAsync(x => x.Id == memberId, cancellationToken);
 
             if (deviceId.HasValue)
             {
@@ -259,24 +301,31 @@ public sealed class AttendanceService : IAttendanceService
                 device.LastSeenAtUtc = DateTime.UtcNow;
             }
 
-            var eligibility = AttendanceEligibility.Evaluate(
-                current.AccountStatus,
-                current.Subscriptions.Select(x => (x.StartDate, x.EndDate, x.Status)),
-                attendanceDate,
-                settings.AllowExpiredMembership);
-            if (!eligibility.IsAllowed)
+            if (method == AttendanceMethod.Kiosk)
             {
-                throw new ConflictException(eligibility.Reason ?? "Attendance is not allowed.");
+                await EnsureKioskCheckInAllowedAsync(current, kioskId, qrCredentialId, cancellationToken);
+            }
+            else
+            {
+                var eligibility = AttendanceEligibility.Evaluate(
+                    current.AccountStatus,
+                    current.Subscriptions.Select(x => (x.StartDate, x.EndDate, x.Status)),
+                    attendanceDate,
+                    settings.AllowExpiredMembership);
+                if (!eligibility.IsAllowed)
+                {
+                    throw new ConflictException(eligibility.Reason ?? "Attendance is not allowed.");
+                }
             }
 
             var existing = await _dbContext.AttendanceRecords
                 .FirstOrDefaultAsync(x => x.MemberId == current.Id && x.AttendanceDate == attendanceDate, cancellationToken);
             if (existing is not null)
             {
-                if (method == AttendanceMethod.Qr)
+                if (method != AttendanceMethod.Manual)
                 {
                     existing.Member = current;
-                    return Map(existing);
+                    return (Map(existing), false);
                 }
 
                 throw new ConflictException("Attendance is already recorded for this gym day.");
@@ -288,6 +337,7 @@ public sealed class AttendanceService : IAttendanceService
                 Id = Guid.NewGuid(),
                 MemberId = current.Id,
                 MemberDeviceId = deviceId,
+                KioskId = kioskId,
                 CheckInAtUtc = checkInAtUtc,
                 AttendanceDate = attendanceDate,
                 Method = method,
@@ -302,16 +352,18 @@ public sealed class AttendanceService : IAttendanceService
             {
                 await _dbContext.SaveChangesAsync(cancellationToken);
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException exception) when (exception.IsUniqueViolation())
             {
-                if (method == AttendanceMethod.Qr)
+                // Otherwise the rejected insert would be repeated by the next save.
+                _dbContext.Entry(record).State = EntityState.Detached;
+                if (method != AttendanceMethod.Manual)
                 {
                     var recorded = await _dbContext.AttendanceRecords
                         .FirstOrDefaultAsync(x => x.MemberId == current.Id && x.AttendanceDate == attendanceDate, cancellationToken);
                     if (recorded is not null)
                     {
                         recorded.Member = current;
-                        return Map(recorded);
+                        return (Map(recorded), false);
                     }
                 }
 
@@ -319,11 +371,40 @@ public sealed class AttendanceService : IAttendanceService
             }
 
             record.Member = current;
-            return Map(record);
+            return (Map(record), true);
         }, cancellationToken);
 
-        await _engagementService.TryAwardAfterAttendanceAsync(member.Id, cancellationToken);
-        return response;
+        await _engagementService.TryAwardAfterAttendanceAsync(memberId, cancellationToken);
+        return result;
+    }
+
+    /// <summary>
+    /// A kiosk visit does not depend on membership, payments or workouts. It needs a working kiosk, a current
+    /// QR code and an active account. Checked under the member lock, so a QR code replaced a moment ago is refused.
+    /// </summary>
+    private async Task EnsureKioskCheckInAllowedAsync(
+        Member member,
+        Guid? kioskId,
+        Guid? qrCredentialId,
+        CancellationToken cancellationToken)
+    {
+        if (!await _dbContext.AttendanceKiosks.AnyAsync(x => x.Id == kioskId && x.RevokedAtUtc == null, cancellationToken))
+        {
+            throw new UnauthorizedAppException("Kiosk activation is required.");
+        }
+
+        if (member.AccountStatus != MemberAccountStatus.Active)
+        {
+            throw new KioskCheckInRejectedException(KioskCheckInRejection.MemberUnavailable);
+        }
+
+        var isCurrent = await _dbContext.MemberQrCredentials.AnyAsync(
+            x => x.Id == qrCredentialId && x.MemberId == member.Id && x.RevokedAtUtc == null,
+            cancellationToken);
+        if (!isCurrent)
+        {
+            throw new KioskCheckInRejectedException(KioskCheckInRejection.RevokedQr);
+        }
     }
 
     private async Task<MemberDevice> LoadActiveDeviceAsync(CancellationToken cancellationToken)
@@ -347,20 +428,6 @@ public sealed class AttendanceService : IAttendanceService
     private IQueryable<AttendanceRecord> AttendanceQuery() =>
         _dbContext.AttendanceRecords.AsNoTracking().Include(x => x.Member);
 
-    private async Task<T> ExecuteLockedAsync<T>(Guid memberId, Func<Task<T>> action, CancellationToken cancellationToken)
-    {
-        var strategy = _dbContext.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
-        {
-            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM dbo.Members WITH (UPDLOCK, ROWLOCK) WHERE Id = {memberId}",
-                cancellationToken);
-            var result = await action();
-            await transaction.CommitAsync(cancellationToken);
-            return result;
-        });
-    }
 
     private static AttendanceRecordResponse Map(AttendanceRecord record) => new()
     {

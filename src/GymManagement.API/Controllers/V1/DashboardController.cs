@@ -20,12 +20,14 @@ public sealed class DashboardController : ControllerBase
     }
 
     [HttpGet("membership-summary")]
+    [ProducesResponseType<MembershipSummaryResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> MembershipSummary(CancellationToken cancellationToken)
     {
         return Ok(await _dashboardService.GetMembershipSummaryAsync(cancellationToken));
     }
 
     [HttpGet("financial-summary")]
+    [ProducesResponseType<FinancialSummaryResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> FinancialSummary(CancellationToken cancellationToken)
     {
         return Ok(await _paymentService.GetFinancialSummaryAsync(cancellationToken));

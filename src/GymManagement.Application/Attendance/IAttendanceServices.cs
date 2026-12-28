@@ -12,6 +12,7 @@ public interface IMemberDeviceService
 public interface IAttendanceService
 {
     Task<AttendanceRecordResponse> CheckInAsync(CancellationToken cancellationToken);
+    Task<KioskCheckInResponse> CheckInAtKioskAsync(KioskCheckInRequest request, CancellationToken cancellationToken);
     Task<MemberAttendanceTodayResponse> GetTodayAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<AttendanceRecordResponse>> GetHistoryAsync(CancellationToken cancellationToken);
     Task<PagedResult<AttendanceRecordResponse>> ListAsync(AttendanceListQuery query, CancellationToken cancellationToken);

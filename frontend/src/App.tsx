@@ -28,6 +28,7 @@ const RefundPaymentPage = lazy(() => import('@/pages/admin/RefundPaymentPage').t
 const ReportsPage = lazy(() => import('@/pages/admin/ReportsPage').then((module) => ({ default: module.ReportsPage })))
 const AttendancePage = lazy(() => import('@/pages/admin/AttendancePage').then((module) => ({ default: module.AttendancePage })))
 const AttendanceQrPage = lazy(() => import('@/pages/admin/AttendanceQrPage').then((module) => ({ default: module.AttendanceQrPage })))
+const KioskManagementPage = lazy(() => import('@/pages/admin/KioskManagementPage').then((module) => ({ default: module.KioskManagementPage })))
 const EngagementPage = lazy(() => import('@/pages/admin/EngagementPage').then((module) => ({ default: module.EngagementPage })))
 const ExerciseLibraryPage = lazy(() => import('@/pages/admin/ExerciseLibraryPage').then((module) => ({ default: module.ExerciseLibraryPage })))
 const ExerciseFormPage = lazy(() => import('@/pages/admin/ExerciseFormPage').then((module) => ({ default: module.ExerciseFormPage })))
@@ -40,6 +41,7 @@ const MemberAchievementsPage = lazy(() => import('@/pages/member/MemberAchieveme
 const MemberProgressPage = lazy(() => import('@/pages/member/MemberProgressPage').then((module) => ({ default: module.MemberProgressPage })))
 const MemberExercisePerformancePage = lazy(() => import('@/pages/member/MemberExercisePerformancePage').then((module) => ({ default: module.MemberExercisePerformancePage })))
 const MemberExercisePerformanceDetailPage = lazy(() => import('@/pages/member/MemberExercisePerformanceDetailPage').then((module) => ({ default: module.MemberExercisePerformanceDetailPage })))
+const MemberQrPage = lazy(() => import('@/pages/member/MemberQrPage').then((module) => ({ default: module.MemberQrPage })))
 const MemberAttendanceHistoryPage = lazy(() => import('@/pages/member/MemberAttendanceHistoryPage').then((module) => ({ default: module.MemberAttendanceHistoryPage })))
 const MemberDashboardPage = lazy(() => import('@/pages/member/MemberDashboardPage').then((module) => ({ default: module.MemberDashboardPage })))
 const MemberDevicesPage = lazy(() => import('@/pages/member/MemberDevicesPage').then((module) => ({ default: module.MemberDevicesPage })))
@@ -51,6 +53,7 @@ const MemberWorkoutPage = lazy(() => import('@/pages/member/MemberWorkoutPage').
 const MemberWorkoutSessionPage = lazy(() => import('@/pages/member/MemberWorkoutSessionPage').then((module) => ({ default: module.MemberWorkoutSessionPage })))
 const MemberWorkoutHistoryPage = lazy(() => import('@/pages/member/MemberWorkoutHistoryPage').then((module) => ({ default: module.MemberWorkoutHistoryPage })))
 const MemberWorkoutHistoryDetailPage = lazy(() => import('@/pages/member/MemberWorkoutHistoryDetailPage').then((module) => ({ default: module.MemberWorkoutHistoryDetailPage })))
+const KioskAttendancePage = lazy(() => import('@/pages/kiosk/KioskAttendancePage').then((module) => ({ default: module.KioskAttendancePage })))
 
 export default function App() {
   return (
@@ -58,12 +61,14 @@ export default function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
+        <Route path="/kiosk/attendance" element={<KioskAttendancePage />} />
         <Route path="/member" element={<MemberLayout />}>
           <Route index element={<Navigate to="/member/dashboard" replace />} />
           <Route path="attendance" element={<MemberAttendancePage />} />
           <Route element={<RequireMemberDevice />}>
             <Route path="dashboard" element={<MemberDashboardPage />} />
             <Route path="profile" element={<MemberSelfProfilePage />} />
+            <Route path="qr" element={<MemberQrPage />} />
             <Route path="membership" element={<MemberMembershipPage />} />
             <Route path="payments" element={<MemberPaymentsPage />} />
             <Route path="payments/:id/receipt" element={<MemberReceiptPage />} />
@@ -99,6 +104,7 @@ export default function App() {
             <Route path="payments/:id/refund" element={<RefundPaymentPage />} />
             <Route path="attendance" element={<AttendancePage />} />
             <Route path="attendance/qr" element={<AttendanceQrPage />} />
+            <Route path="kiosks" element={<KioskManagementPage />} />
             <Route path="engagement" element={<EngagementPage />} />
             <Route path="workout-consistency" element={<WorkoutConsistencyPage />} />
             <Route path="exercises" element={<ExerciseLibraryPage />} />

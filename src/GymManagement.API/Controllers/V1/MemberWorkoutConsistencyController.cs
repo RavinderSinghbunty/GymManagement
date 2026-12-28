@@ -18,6 +18,7 @@ public sealed class MemberWorkoutConsistencyController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<MemberWorkoutConsistencyDashboardResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Dashboard(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -25,6 +26,7 @@ public sealed class MemberWorkoutConsistencyController : ControllerBase
     }
 
     [HttpGet("goal")]
+    [ProducesResponseType<WeeklyWorkoutGoalResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Goal(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -33,6 +35,7 @@ public sealed class MemberWorkoutConsistencyController : ControllerBase
 
     [HttpPut("goal")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType<WeeklyWorkoutGoalResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateGoal([FromBody] UpdateWeeklyWorkoutGoalRequest request, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -40,6 +43,7 @@ public sealed class MemberWorkoutConsistencyController : ControllerBase
     }
 
     [HttpGet("calendar")]
+    [ProducesResponseType<WorkoutConsistencyCalendarResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Calendar([FromQuery] WorkoutConsistencyMonthQuery query, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -47,6 +51,7 @@ public sealed class MemberWorkoutConsistencyController : ControllerBase
     }
 
     [HttpGet("achievements")]
+    [ProducesResponseType<WorkoutAchievementsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Achievements(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -54,6 +59,7 @@ public sealed class MemberWorkoutConsistencyController : ControllerBase
     }
 
     [HttpGet("insights")]
+    [ProducesResponseType<WorkoutConsistencyInsightResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Insights([FromQuery] WorkoutConsistencyMonthQuery query, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -61,6 +67,7 @@ public sealed class MemberWorkoutConsistencyController : ControllerBase
     }
 
     [HttpGet("streaks")]
+    [ProducesResponseType<WorkoutStreakResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Streaks(CancellationToken cancellationToken)
     {
         DisableCaching();

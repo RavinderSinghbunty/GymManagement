@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { getMember, updateMember, uploadMemberPhoto, type MemberDetails } from '@/api/members'
 import { MemberForm } from '@/components/members/MemberForm'
+import { describeFailure } from '@/lib/api-failure'
 
 export function MemberEditPage() {
   const { id } = useParams()
@@ -31,7 +32,9 @@ export function MemberEditPage() {
         onSubmit={async (payload, photo) => {
           await updateMember(id, payload)
           if (photo) {
-            await uploadMemberPhoto(id, photo)
+            await uploadMemberPhoto(id, photo).catch((cause: unknown) => {
+              throw new Error(`The details were saved, but the photo was not. ${describeFailure(cause).message}`)
+            })
           }
           navigate(`/admin/members/${id}`)
         }}

@@ -22,6 +22,83 @@ namespace GymManagement.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("GymManagement.Domain.Entities.AttendanceKiosk", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ActivatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ActivationCodeHash")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("ActivationExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastSeenAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SessionExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SessionTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActivationCodeHash")
+                        .IsUnique()
+                        .HasFilter("[ActivationCodeHash] IS NOT NULL");
+
+                    b.ToTable("AttendanceKiosks", (string)null);
+                });
+
+            modelBuilder.Entity("GymManagement.Domain.Entities.AttendanceKioskEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ActorUserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("KioskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KioskId", "OccurredAtUtc");
+
+                    b.ToTable("AttendanceKioskEvents", (string)null);
+                });
+
             modelBuilder.Entity("GymManagement.Domain.Entities.AttendanceRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -49,6 +126,9 @@ namespace GymManagement.Infrastructure.Persistence.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
 
+                    b.Property<Guid?>("KioskId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("MemberDeviceId")
                         .HasColumnType("uniqueidentifier");
 
@@ -75,6 +155,8 @@ namespace GymManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex("AttendanceDate");
 
                     b.HasIndex("CheckInAtUtc");
+
+                    b.HasIndex("KioskId");
 
                     b.HasIndex("MemberDeviceId");
 
@@ -378,6 +460,39 @@ namespace GymManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex("MemberId");
 
                     b.ToTable("MemberDevices", (string)null);
+                });
+
+            modelBuilder.Entity("GymManagement.Domain.Entities.MemberQrCredential", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MemberId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MemberQrCredentials_ActiveMember")
+                        .HasFilter("[RevokedAtUtc] IS NULL");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("MemberQrCredentials", (string)null);
                 });
 
             modelBuilder.Entity("GymManagement.Domain.Entities.MemberSubscription", b =>
@@ -1397,8 +1512,24 @@ namespace GymManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("GymManagement.Domain.Entities.AttendanceKioskEvent", b =>
+                {
+                    b.HasOne("GymManagement.Domain.Entities.AttendanceKiosk", "Kiosk")
+                        .WithMany("Events")
+                        .HasForeignKey("KioskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Kiosk");
+                });
+
             modelBuilder.Entity("GymManagement.Domain.Entities.AttendanceRecord", b =>
                 {
+                    b.HasOne("GymManagement.Domain.Entities.AttendanceKiosk", "Kiosk")
+                        .WithMany()
+                        .HasForeignKey("KioskId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("GymManagement.Domain.Entities.MemberDevice", "MemberDevice")
                         .WithMany()
                         .HasForeignKey("MemberDeviceId")
@@ -1409,6 +1540,8 @@ namespace GymManagement.Infrastructure.Persistence.Migrations
                         .HasForeignKey("MemberId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Kiosk");
 
                     b.Navigation("Member");
 
@@ -1430,6 +1563,17 @@ namespace GymManagement.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("GymManagement.Domain.Entities.Member", "Member")
                         .WithMany("Devices")
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Member");
+                });
+
+            modelBuilder.Entity("GymManagement.Domain.Entities.MemberQrCredential", b =>
+                {
+                    b.HasOne("GymManagement.Domain.Entities.Member", "Member")
+                        .WithMany()
                         .HasForeignKey("MemberId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1716,6 +1860,11 @@ namespace GymManagement.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("GymManagement.Domain.Entities.AttendanceKiosk", b =>
+                {
+                    b.Navigation("Events");
                 });
 
             modelBuilder.Entity("GymManagement.Domain.Entities.Exercise", b =>

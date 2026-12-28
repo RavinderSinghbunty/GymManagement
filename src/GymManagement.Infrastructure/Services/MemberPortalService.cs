@@ -120,6 +120,8 @@ public sealed class MemberPortalService : IMemberPortalService
             {
                 device.RevokedAtUtc = DateTime.UtcNow;
             }
+
+            await _dbContext.RevokeQrCredentialAsync(member.Id, cancellationToken);
         }
 
         var user = await _userManager.FindByIdAsync(member.UserId);

@@ -17,6 +17,7 @@ public sealed class WorkoutConsistencyController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<AdminWorkoutConsistencyOverviewResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Overview([FromQuery] AdminWorkoutConsistencyQuery query, CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";
@@ -24,6 +25,7 @@ public sealed class WorkoutConsistencyController : ControllerBase
     }
 
     [HttpGet("members/{memberId:guid}")]
+    [ProducesResponseType<MemberWorkoutConsistencyDashboardResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> MemberSummary(Guid memberId, CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";

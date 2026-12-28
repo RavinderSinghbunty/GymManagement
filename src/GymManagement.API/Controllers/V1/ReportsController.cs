@@ -17,12 +17,14 @@ public sealed class ReportsController : ControllerBase
     }
 
     [HttpGet("collections")]
+    [ProducesResponseType<CollectionReportResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Collections([FromQuery] CollectionReportQuery query, CancellationToken cancellationToken)
     {
         return Ok(await _paymentService.GetCollectionReportAsync(query, cancellationToken));
     }
 
     [HttpGet("outstanding-balances")]
+    [ProducesResponseType<IReadOnlyList<OutstandingBalanceResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> OutstandingBalances(CancellationToken cancellationToken)
     {
         return Ok(await _paymentService.GetOutstandingBalancesAsync(cancellationToken));

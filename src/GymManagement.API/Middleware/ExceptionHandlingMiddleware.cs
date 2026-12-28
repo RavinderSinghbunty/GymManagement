@@ -1,3 +1,4 @@
+using GymManagement.Application.Attendance;
 using GymManagement.Application.Common;
 using Microsoft.AspNetCore.Mvc;
 
@@ -39,6 +40,7 @@ public sealed class ExceptionHandlingMiddleware
             UnauthorizedAppException unauthorized => (StatusCodes.Status401Unauthorized, unauthorized.Message, null),
             NotFoundException notFound => (StatusCodes.Status404NotFound, notFound.Message, null),
             ConflictException conflict => (StatusCodes.Status409Conflict, conflict.Message, null),
+            KioskCheckInRejectedException rejected => (StatusCodes.Status422UnprocessableEntity, rejected.Message, null),
             _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred.", null)
         };
 
@@ -73,6 +75,10 @@ public sealed class ExceptionHandlingMiddleware
             Title = title,
             Instance = context.Request.Path
         };
+        if (exception is KioskCheckInRejectedException { Reason: var reason })
+        {
+            problem.Extensions["code"] = reason.ToString();
+        }
 
         await context.Response.WriteAsJsonAsync(problem);
     }

@@ -143,6 +143,9 @@ export function MemberSelfProfilePage() {
       </CardHeader>
       <CardContent className="grid gap-3">
         <Button asChild variant="outline" className="w-full">
+          <Link to="/member/qr">My entry QR</Link>
+        </Button>
+        <Button asChild variant="outline" className="w-full">
           <Link to="/member/attendance/history">Attendance calendar</Link>
         </Button>
         <Button asChild variant="outline" className="w-full">

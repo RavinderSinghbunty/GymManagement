@@ -35,6 +35,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Only the attendance kiosk needs the QR decoder, so members' phones do not download it in advance.
+        globIgnores: ['**/*.wasm'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/health/, /^\/swagger/],
         runtimeCaching: [

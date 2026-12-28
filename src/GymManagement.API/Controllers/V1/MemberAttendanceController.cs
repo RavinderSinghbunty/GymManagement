@@ -19,6 +19,7 @@ public sealed class MemberAttendanceController : ControllerBase
 
     [HttpPost("check-in")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType<AttendanceRecordResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CheckIn(CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";
@@ -26,6 +27,7 @@ public sealed class MemberAttendanceController : ControllerBase
     }
 
     [HttpGet("today")]
+    [ProducesResponseType<MemberAttendanceTodayResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Today(CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";
@@ -33,6 +35,7 @@ public sealed class MemberAttendanceController : ControllerBase
     }
 
     [HttpGet("history")]
+    [ProducesResponseType<IReadOnlyList<AttendanceRecordResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> History(CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";

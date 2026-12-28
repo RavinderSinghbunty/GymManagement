@@ -1,3 +1,4 @@
+using GymManagement.Application.Common;
 using GymManagement.Application.Workouts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,7 @@ public sealed class WorkoutPlansController : ControllerBase
     }
 
     [HttpGet]
+    [ProducesResponseType<PagedResult<WorkoutPlanListItemResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] WorkoutPlanListQuery query, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -24,6 +26,7 @@ public sealed class WorkoutPlansController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [ProducesResponseType<WorkoutPlanDetailsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -31,6 +34,7 @@ public sealed class WorkoutPlansController : ControllerBase
     }
 
     [HttpGet("{id:guid}/versions/{versionId:guid}")]
+    [ProducesResponseType<WorkoutPlanVersionResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetVersion(Guid id, Guid versionId, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -38,6 +42,7 @@ public sealed class WorkoutPlansController : ControllerBase
     }
 
     [HttpPost]
+    [ProducesResponseType<WorkoutPlanDetailsResponse>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] WorkoutPlanUpsertRequest request, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -46,6 +51,7 @@ public sealed class WorkoutPlansController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [ProducesResponseType<WorkoutPlanDetailsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(Guid id, [FromBody] WorkoutPlanUpsertRequest request, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -53,6 +59,7 @@ public sealed class WorkoutPlansController : ControllerBase
     }
 
     [HttpPost("{id:guid}/versions")]
+    [ProducesResponseType<WorkoutPlanDetailsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateVersion(Guid id, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -60,6 +67,7 @@ public sealed class WorkoutPlansController : ControllerBase
     }
 
     [HttpPost("{id:guid}/activate")]
+    [ProducesResponseType<WorkoutPlanDetailsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Activate(Guid id, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -67,6 +75,7 @@ public sealed class WorkoutPlansController : ControllerBase
     }
 
     [HttpPost("{id:guid}/deactivate")]
+    [ProducesResponseType<WorkoutPlanDetailsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
     {
         DisableCaching();

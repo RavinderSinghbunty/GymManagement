@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GymManagement.API.Middleware;
+using GymManagement.API.OpenApi;
+using GymManagement.API.Security;
 using GymManagement.Application;
 using GymManagement.Infrastructure;
 using GymManagement.Infrastructure.Persistence;
@@ -22,8 +24,18 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(SwaggerConfiguration.Configure);
 builder.Services.AddProblemDetails();
+builder.Services.AddSingleton<CredentialCookies>();
+builder.Services.AddAttendanceRateLimits(builder.Configuration);
+
+// Without configured origins (Development and Testing) no cross-origin access is granted.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
+    .WithOrigins(allowedOrigins)
+    .WithMethods("GET", "POST", "PUT")
+    .WithHeaders("Accept", "Content-Type", "X-CSRF-TOKEN")
+    .AllowCredentials()));
 
 var app = builder.Build();
 
@@ -37,7 +49,7 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<RequestLoggingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+if (app.IsSwaggerEnabled())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
@@ -48,8 +60,11 @@ if (!app.Environment.IsEnvironment("Testing"))
     app.UseHttpsRedirection();
 }
 
+app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+// After authorization, because some limits are counted per kiosk or member.
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapHealthChecks("/health", new HealthCheckOptions

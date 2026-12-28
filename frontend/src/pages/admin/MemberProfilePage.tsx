@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import {
   deactivateMember,
   getMember,
-  getMemberPhoto,
   reactivateMember,
   resetMemberPin,
   revokeMemberDevice,
   type MemberDetails,
 } from '@/api/members'
+import { MemberPhoto } from '@/components/members/MemberPhoto'
 import {
   formatDuration,
   formatInr,
@@ -17,49 +17,84 @@ import {
 } from '@/api/memberships'
 import { formatPaymentMethod, formatPaymentStatus, getMemberPayments, type MemberFeeSummary } from '@/api/payments'
 import { formatAttendanceMethod, listMemberAttendance, type AttendanceRecord } from '@/api/attendance'
+import { formatGymTime } from '@/api/engagement'
 import { getMemberWorkoutHistory, type MemberWorkoutAssignmentHistory } from '@/api/workouts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { LoadingState } from '@/components/ui/feedback'
+import { FailureNotice } from '@/components/ui/failure-notice'
+import { ErrorState, LoadingState } from '@/components/ui/feedback'
+import { describeFailure, expectResponse } from '@/lib/api-failure'
+import { useApiResource, type ApiResource } from '@/lib/use-api-resource'
 
 const tabs = ['Profile', 'Membership', 'Payments', 'Attendance', 'Workouts'] as const
 
+const loadMember = async (id: string) => {
+  const member = await getMember(id)
+  return expectResponse(member, typeof member?.id === 'string' && Array.isArray(member.devices))
+}
+const loadMembership = async (id: string) => {
+  const membership = await listMemberSubscriptions(id)
+  return expectResponse(membership, Array.isArray(membership?.subscriptions))
+}
+const loadFees = async (id: string) => {
+  const fees = await getMemberPayments(id)
+  return expectResponse(fees, Array.isArray(fees?.subscriptions) && Array.isArray(fees.payments))
+}
+const loadAttendance = async (id: string) => {
+  const attendance = await listMemberAttendance(id)
+  return expectResponse(attendance, Array.isArray(attendance))
+}
+const loadWorkouts = async (id: string) => {
+  const workouts = await getMemberWorkoutHistory(id)
+  return expectResponse(workouts, Array.isArray(workouts?.history))
+}
+
 export function MemberProfilePage() {
   const { id } = useParams()
-  const [member, setMember] = useState<MemberDetails | null>(null)
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null)
+  return <MemberProfile key={id} id={id} />
+}
+
+function MemberProfile({ id }: { id: string | undefined }) {
+  const memberResource = useApiResource(loadMember, id)
+  const member = memberResource.data
+  // Each section loads and fails on its own, and only after the member is known to exist.
+  const membership = useApiResource(loadMembership, member?.id)
+  const fees = useApiResource(loadFees, member?.id)
+  const attendance = useApiResource(loadAttendance, member?.id)
+  const workouts = useApiResource(loadWorkouts, member?.id)
   const [tab, setTab] = useState<(typeof tabs)[number]>('Profile')
   const [pin, setPin] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [membership, setMembership] = useState<MemberSubscriptionHistory | null>(null)
-  const [fees, setFees] = useState<MemberFeeSummary | null>(null)
-  const [attendance, setAttendance] = useState<AttendanceRecord[]>([])
-  const [workouts, setWorkouts] = useState<MemberWorkoutAssignmentHistory | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
-  async function load(memberId: string) {
-    const details = await getMember(memberId)
-    setMember(details)
-    setMembership(await listMemberSubscriptions(memberId))
-    setFees(await getMemberPayments(memberId))
-    setAttendance(await listMemberAttendance(memberId))
-    setWorkouts(await getMemberWorkoutHistory(memberId))
-    if (details.hasPhoto) {
-      const blob = await getMemberPhoto(memberId)
-      setPhotoUrl(URL.createObjectURL(blob))
-    } else {
-      setPhotoUrl(null)
+  async function runAction(action: () => Promise<void>) {
+    setActionError(null)
+    try {
+      await action()
+      memberResource.reload()
+    } catch (cause) {
+      setActionError(describeFailure(cause).message)
     }
   }
 
-  useEffect(() => {
-    if (!id) return
-    load(id).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Member could not be loaded.'))
-  }, [id])
-
-  if (error) return <p className="text-sm text-destructive">{error}</p>
-  if (!member || !id) return <LoadingState message="Loading member..." />
-
+  if (memberResource.failure?.kind === 'notFound') {
+    return (
+      <div className="space-y-3">
+        <h2 className="text-2xl font-semibold">Member not found</h2>
+        <p className="text-sm text-muted-foreground">This member does not exist. The link may be incorrect.</p>
+        <Button asChild variant="outline">
+          <Link to="/admin/members">Back to members</Link>
+        </Button>
+      </div>
+    )
+  }
+  if (!member) {
+    return memberResource.failure ? (
+      <FailureNotice failure={memberResource.failure} onRetry={memberResource.reload} />
+    ) : (
+      <LoadingState message="Loading member..." />
+    )
+  }
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -81,13 +116,15 @@ export function MemberProfilePage() {
               className="w-full sm:w-auto"
               onClick={() => {
                 if (!window.confirm(`Deactivate ${member.fullName}?`)) return
-                void deactivateMember(member.id).then(() => load(member.id))
+                void runAction(async () => {
+                  await deactivateMember(member.id)
+                })
               }}
             >
               Deactivate
             </Button>
           ) : (
-            <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => void reactivateMember(member.id).then(() => load(member.id))}>
+            <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => void runAction(async () => { await reactivateMember(member.id) })}>
               Reactivate
             </Button>
           )}
@@ -96,9 +133,8 @@ export function MemberProfilePage() {
             className="col-span-2 w-full sm:col-span-1 sm:w-auto"
             onClick={() => {
               if (!window.confirm('Reset this member PIN? Existing devices will be revoked.')) return
-              void resetMemberPin(member.id).then((result) => {
-                setPin(result.initialPin)
-                return load(member.id)
+              void runAction(async () => {
+                setPin((await resetMemberPin(member.id)).initialPin)
               })
             }}
           >
@@ -106,6 +142,9 @@ export function MemberProfilePage() {
           </Button>
         </div>
       </div>
+
+      {actionError && <ErrorState message={actionError} />}
+      {memberResource.failure && <FailureNotice failure={memberResource.failure} onRetry={memberResource.reload} />}
 
       {pin && (
         <Card>
@@ -126,13 +165,21 @@ export function MemberProfilePage() {
       </div>
 
       {tab === 'Membership' ? (
-        <MembershipSection member={member} membership={membership} />
+        <Section resource={membership} loadingMessage="Loading membership...">
+          {(data) => <MembershipSection member={member} membership={data} />}
+        </Section>
       ) : tab === 'Payments' ? (
-        <PaymentsSection fees={fees} />
+        <Section resource={fees} loadingMessage="Loading payments...">
+          {(data) => <PaymentsSection fees={data} />}
+        </Section>
       ) : tab === 'Attendance' ? (
-        <AttendanceSection attendance={attendance} />
+        <Section resource={attendance} loadingMessage="Loading attendance...">
+          {(data) => <AttendanceSection attendance={data} />}
+        </Section>
       ) : tab === 'Workouts' ? (
-        <WorkoutSection memberId={member.id} history={workouts} />
+        <Section resource={workouts} loadingMessage="Loading workouts...">
+          {(data) => <WorkoutSection memberId={member.id} history={data} />}
+        </Section>
       ) : tab !== 'Profile' ? (
         <Card>
           <CardHeader>
@@ -147,11 +194,7 @@ export function MemberProfilePage() {
               <CardTitle>Photo</CardTitle>
             </CardHeader>
             <CardContent>
-              {photoUrl ? (
-                <img src={photoUrl} alt={member.fullName} className="h-40 w-40 rounded-lg object-cover" />
-              ) : (
-                <p className="text-sm text-muted-foreground">No photo uploaded.</p>
-              )}
+              <MemberPhoto memberId={member.id} name={member.fullName} hasPhoto={member.hasPhoto} />
             </CardContent>
           </Card>
           <Card>
@@ -190,7 +233,7 @@ export function MemberProfilePage() {
                       variant="outline"
                       onClick={() => {
                         if (!window.confirm(`Revoke ${device.deviceName}?`)) return
-                        void revokeMemberDevice(member.id, device.id).then(() => load(member.id))
+                        void runAction(() => revokeMemberDevice(member.id, device.id))
                       }}
                     >
                       Revoke
@@ -206,15 +249,29 @@ export function MemberProfilePage() {
   )
 }
 
+function Section<T>({
+  resource,
+  loadingMessage,
+  children,
+}: {
+  resource: ApiResource<T>
+  loadingMessage: string
+  children: (data: T) => ReactNode
+}) {
+  if (resource.failure) return <FailureNotice failure={resource.failure} onRetry={resource.reload} />
+  if (resource.data === null) return <LoadingState message={loadingMessage} />
+  return children(resource.data)
+}
+
 function MembershipSection({
   member,
   membership,
 }: {
   member: MemberDetails
-  membership: MemberSubscriptionHistory | null
+  membership: MemberSubscriptionHistory
 }) {
-  const current = membership?.current
-  const history = membership?.subscriptions ?? []
+  const current = membership.current
+  const history = membership.subscriptions
   const latestRenewable = history.find(
     (item) => !item.nextSubscriptionId && (item.status === 'Active' || item.status === 'Expired' || item.status === 'Scheduled'),
   )
@@ -289,8 +346,8 @@ function MembershipSection({
   )
 }
 
-function PaymentsSection({ fees }: { fees: MemberFeeSummary | null }) {
-  const payable = fees?.subscriptions.find((item) => item.canRecordPayment)
+function PaymentsSection({ fees }: { fees: MemberFeeSummary }) {
+  const payable = fees.subscriptions.find((item) => item.canRecordPayment)
 
   return (
     <div className="space-y-4">
@@ -300,17 +357,17 @@ function PaymentsSection({ fees }: { fees: MemberFeeSummary | null }) {
         </Button>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Total charges" value={fees ? formatInr(fees.totalCharges) : '—'} />
-        <SummaryCard label="Payments received" value={fees ? formatInr(fees.totalReceived) : '—'} />
-        <SummaryCard label="Refunds" value={fees ? formatInr(fees.totalRefunded) : '—'} />
-        <SummaryCard label="Outstanding" value={fees ? formatInr(fees.outstandingAmount) : '—'} />
+        <SummaryCard label="Total charges" value={formatInr(fees.totalCharges)} />
+        <SummaryCard label="Payments received" value={formatInr(fees.totalReceived)} />
+        <SummaryCard label="Refunds" value={formatInr(fees.totalRefunded)} />
+        <SummaryCard label="Outstanding" value={formatInr(fees.outstandingAmount)} />
       </div>
       <Card>
         <CardHeader>
           <CardTitle>Subscription fee status</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          {(fees?.subscriptions ?? []).map((item) => (
+          {fees.subscriptions.map((item) => (
             <div key={item.subscriptionId} className="flex flex-col gap-2 rounded-lg border px-3 py-2 md:flex-row md:items-center md:justify-between">
               <div>
                 <p className="text-sm font-medium">{item.planName} · {formatPaymentStatus(item.paymentStatus)}</p>
@@ -332,8 +389,8 @@ function PaymentsSection({ fees }: { fees: MemberFeeSummary | null }) {
           <CardTitle>Payment history</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          {(fees?.payments ?? []).length === 0 && <p className="text-sm text-muted-foreground">No payments recorded.</p>}
-          {(fees?.payments ?? []).map((payment) => (
+          {fees.payments.length === 0 && <p className="text-sm text-muted-foreground">No payments recorded.</p>}
+          {fees.payments.map((payment) => (
             <div key={payment.id} className="flex flex-col gap-2 rounded-lg border px-3 py-2 md:flex-row md:items-center md:justify-between">
               <div>
                 <p className="text-sm font-medium">{payment.receiptNumber} · {formatInr(payment.amount)}</p>
@@ -359,7 +416,7 @@ function PaymentsSection({ fees }: { fees: MemberFeeSummary | null }) {
   )
 }
 
-function WorkoutSection({ memberId, history }: { memberId: string; history: MemberWorkoutAssignmentHistory | null }) {
+function WorkoutSection({ memberId, history }: { memberId: string; history: MemberWorkoutAssignmentHistory }) {
   return (
     <Card>
       <CardHeader>
@@ -370,7 +427,7 @@ function WorkoutSection({ memberId, history }: { memberId: string; history: Memb
         <Button asChild variant="outline">
           <Link to={`/admin/workout-assignments?memberId=${memberId}`}>Manage assignment</Link>
         </Button>
-        {history?.current ? (
+        {history.current ? (
           <div className="rounded-lg border px-3 py-2">
             <p className="text-sm font-medium">{history.current.planName}</p>
             <p className="text-xs text-muted-foreground">Version {history.current.versionNumber} · starts {history.current.startDate}</p>
@@ -378,7 +435,7 @@ function WorkoutSection({ memberId, history }: { memberId: string; history: Memb
         ) : (
           <p className="text-sm text-muted-foreground">No current workout plan is assigned.</p>
         )}
-        {history?.history.map((item) => (
+        {history.history.map((item) => (
           <div key={item.id} className="rounded-lg border px-3 py-2">
             <p className="text-sm font-medium">{item.planName}</p>
             <p className="text-xs text-muted-foreground">
@@ -403,7 +460,7 @@ function AttendanceSection({ attendance }: { attendance: AttendanceRecord[] }) {
           <div key={record.id} className="rounded-lg border px-3 py-2">
             <p className="text-sm font-medium">{record.attendanceDate}</p>
             <p className="text-xs text-muted-foreground">
-              {formatAttendanceMethod(record.method)} · {new Date(record.checkInAtUtc).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+              {formatAttendanceMethod(record.method)} · {formatGymTime(record.checkInAtUtc)}
               {record.isCorrected ? ' · Corrected' : ''}
             </p>
           </div>

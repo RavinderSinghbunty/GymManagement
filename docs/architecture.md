@@ -122,7 +122,77 @@ Stage 2 implements admin login/logout, Admin role authorization, admin-created m
 - The remembered device identifies the member.
 - After the attendance page opens, the member taps Check In.
 - If the device is not remembered, the member activates it using the registered mobile number and the admin-issued PIN. Member codes remain internal identifiers and are not used for activation.
-- The gym portal does not request camera permission.
+- This flow does not request camera permission.
+- The kiosk below is a second way to check in. Both use `AttendanceService` and the same records. The phone flow stays available until its removal is approved.
+
+### Attendance kiosk
+
+A tablet at the entrance opens `/kiosk/attendance` and scans the personal QR that a member shows from `/member/qr`. Admins manage tablets under `/admin/kiosks`.
+
+**Member QR**
+
+- The QR contains `AF1-` and 256 random bits. It holds no personal data. The database stores only its SHA-256 hash.
+- The value is kept in an HTTP-only cookie on the phone that created it, so another phone cannot show it. Creating a new QR there cancels the old one.
+- A member has one active QR. A new QR, a PIN reset, a mobile number change and deactivation all cancel it immediately.
+- **Limitation:** the QR does not prove who is holding it. A screenshot works for anyone until the member creates a new QR. The kiosk shows the member's name so staff can notice misuse.
+
+**Kiosk identity**
+
+- An admin registers a kiosk and gets an activation code. It works once, within 10 minutes, and only its hash is stored.
+- Activation sets the HTTP-only cookie `GymManagement.Kiosk`, limited to `/api/v1/kiosk`. It lasts 30 days and is renewed while the kiosk is in use.
+- The kiosk identity is accepted only by the kiosk endpoints. Admin, member and device sessions are not accepted there.
+- Revoking takes effect at the next request. Registration, new codes, activation and revocation are kept in `AttendanceKioskEvents`.
+
+**Check-in**
+
+- The kiosk records attendance even when a membership is expired or unpaid. It refuses only members whose account an admin deactivated.
+- One record per member per Asia/Kolkata day, enforced by the unique database index. A second scan shows the first check-in time.
+- The tablet shows success only after the server confirms the record. There is no offline mode.
+- Frames are read in memory on the tablet and are never stored or sent. The `zxing-wasm` decoder is served from this site, not from a CDN.
+
+**Limits** (per API process; override with environment variables)
+
+| Setting | Default | Counted per |
+| --- | --- | --- |
+| `RateLimits:KioskActivationsPerTenMinutes` | 10 | IP address |
+| `RateLimits:KioskCheckInsPerMinute` | 60 | kiosk |
+| `RateLimits:MemberQrChangesPerTenMinutes` | 10 | member |
+
+**Production domains**
+
+- Browsers offer the camera only on HTTPS (and on localhost). Use `https://www.aryafitness.com/kiosk/attendance`.
+- `www.aryafitness.com` and `api.aryafitness.com` are the same site, so the `SameSite=Strict` cookies are sent. `Cors:AllowedOrigins` must contain the exact frontend origin. A preview address on another domain will not work.
+- Cookies are `Secure` in Production.
+
+**Tablet setup**
+
+1. Set the tablet's date and time to automatic, turn off screen sleep while charging, and connect it to reliable Wi-Fi.
+2. Open the kiosk address in an up-to-date Chrome (Android) or Safari (iPad). Do not use private browsing, which forgets the activation.
+3. In the admin portal, register the kiosk and enter its code on the tablet.
+4. Tap **Start camera** and allow the camera permanently for this site.
+5. Choose the camera. The rear camera is the default. On a wall-mounted tablet, choose the front camera because it faces the member.
+6. Tap the full-screen button. To stop people leaving the page, also use the tablet's own lock: screen pinning on Android or Guided Access on iPad. A website cannot block the Home button.
+7. Reload the page after each release.
+
+If a tablet is lost or replaced, revoke its kiosk and register a new one.
+
+## Member photos
+
+- Photos are files on disk. `Members.PhotoPath` holds only the file name (`<member id>.jpg`, `.png` or `.webp`), never a path or URL.
+- Only admins can upload or read photos, through `/api/v1/members/{id}/photo`. The folder is never served as static files.
+- `MemberPhotos:StoragePath` sets the folder. It can be absolute or relative to the application folder. When it is empty, photos go to `App_Data/member-photos` inside the application folder.
+- When a folder is configured, photos already in `App_Data/member-photos` stay readable until they are replaced.
+- Publishing does not include photos, and the database does not contain them. Copy and back up the photo folder separately.
+
+### SmarterASP.NET
+
+Keep photos outside the published folder so a deployment cannot remove them.
+
+1. Using FTP or the File Manager, create `aryafitness-data/member-photos` next to the API folder (`aryafitnessapi`), not inside it.
+2. Make sure no website or virtual directory points to `aryafitness-data` or to its parent folder. Otherwise photos could be opened without signing in.
+3. Set the environment variable `MemberPhotos__StoragePath` to `../aryafitness-data/member-photos` and restart the site.
+4. Copy existing photos into the new folder, keeping their file names.
+5. Upload a photo from the member edit page and check that the file appears in the new folder. If the upload fails, give the site's application pool write permission on `aryafitness-data`.
 
 ## Timezone
 

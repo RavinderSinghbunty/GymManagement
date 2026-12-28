@@ -1,6 +1,7 @@
 using GymManagement.API.Filters;
 using GymManagement.Application.Engagement;
 using GymManagement.Application.MemberPortal;
+using GymManagement.Application.Payments;
 using GymManagement.Application.Workouts;
 using GymManagement.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
@@ -33,6 +34,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("csrf")]
     [AllowAnonymous]
+    [ProducesResponseType<MemberPortalCsrfResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Csrf()
     {
         DisableCaching();
@@ -48,6 +50,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("dashboard")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberPortalDashboardResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Dashboard(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -56,6 +59,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("profile")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberPortalProfileResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Profile(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -65,6 +69,7 @@ public sealed class MemberPortalController : ControllerBase
     [HttpPut("profile")]
     [Authorize(Policy = "MemberDevice")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType<MemberPortalProfileResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateProfile([FromBody] MemberPortalProfileUpdateRequest request, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -73,6 +78,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("membership")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberPortalMembershipResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Membership(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -81,6 +87,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("payments")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberPortalPaymentsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Payments(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -89,6 +96,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("payments/{paymentId:guid}/receipt")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<PaymentReceiptResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Receipt(Guid paymentId, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -97,6 +105,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("attendance")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberPortalAttendanceResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Attendance([FromQuery] MemberPortalAttendanceQuery query, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -105,6 +114,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("attendance/calendar")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberCalendarResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> AttendanceCalendar([FromQuery] MemberCalendarQuery query, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -113,6 +123,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("engagement")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberEngagementSummaryResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Engagement(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -121,6 +132,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("engagement/goal")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberGoalProgressResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> EngagementGoal([FromQuery] MemberCalendarQuery query, CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -129,6 +141,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("engagement/achievements")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberAchievementsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Achievements(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -137,6 +150,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("workout-plan")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<MemberAssignedWorkoutResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> WorkoutPlan(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -145,6 +159,7 @@ public sealed class MemberPortalController : ControllerBase
 
     [HttpGet("devices")]
     [Authorize(Policy = "MemberDevice")]
+    [ProducesResponseType<IReadOnlyList<MemberPortalDeviceResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Devices(CancellationToken cancellationToken)
     {
         DisableCaching();
@@ -154,6 +169,7 @@ public sealed class MemberPortalController : ControllerBase
     [HttpPost("devices/{deviceId:guid}/revoke")]
     [Authorize(Policy = "MemberDevice")]
     [ValidateMemberAntiforgery]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> RevokeDevice(Guid deviceId, CancellationToken cancellationToken)
     {
         DisableCaching();

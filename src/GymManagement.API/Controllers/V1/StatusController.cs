@@ -1,3 +1,4 @@
+using GymManagement.API.OpenApi;
 using GymManagement.Domain;
 using Microsoft.AspNetCore.Mvc;
 
@@ -8,6 +9,7 @@ namespace GymManagement.API.Controllers.V1;
 public sealed class StatusController : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<ApiStatusDocument>(StatusCodes.Status200OK)]
     public IActionResult Get()
     {
         return Ok(new
