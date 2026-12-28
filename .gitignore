@@ -1,0 +1,51 @@
+## .NET
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+project.lock.json
+artifacts/
+
+## Visual Studio / Rider
+.vs/
+.idea/
+*.rsuser
+
+## Node / frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+
+## Local environment and secrets
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+secrets.json
+**/secrets.json
+*.pfx
+*.key
+
+## OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+## Test / coverage
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+## Uploaded member photos
+**/App_Data/
+
+## Logs
+*.log
+npm-debug.log*
